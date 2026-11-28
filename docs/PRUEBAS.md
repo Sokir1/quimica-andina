@@ -1,0 +1,171 @@
+# Pruebas automatizadas
+
+Este documento describe la suite JUnit 5 del sistema de control de asistencia de
+Química Andina: qué cubre cada clase, cómo ejecutarla y qué queda fuera de su
+alcance.
+
+La suite usa **JUnit 5**, **Mockito**, **AssertJ** y **H2**. Las pruebas de
+servicios no tocan la base de datos: los DAO se reemplazan por dobles. La prueba
+de integración del DAO abre una base H2 en memoria con el mismo SQL que usa la
+aplicación.
+
+## Resumen
+
+| Clase | Tipo | Métodos de prueba | Qué verifica |
+| --- | --- | ---: | --- |
+| `ServicioAsistenciaTest` | Unitaria (Mockito) | 19 | Reglas V1–V6, bordes de hora, camino feliz y parámetros inválidos |
+| `ServicioUsuariosTest` | Unitaria (Mockito) | 15 | Alta, duplicados, login, roles, migración de hash y borrado lógico |
+| `PasswordUtilTest` | Unitaria (sin mocks) | 7 | PBKDF2 con sal, verificación, hash corrupto y compatibilidad SHA-256 |
+| `RegistroDaoJdbcTest` | Integración (`@Tag("integration")`) | 9 | Mapeo JDBC real contra H2 en modo MySQL |
+| **Total** | | **50** | 41 unitarias + 9 de integración |
+
+## `ServicioAsistenciaTest`
+
+Prueba `ServicioAsistencia` con un `RegistroDao` falso y un `LocalDateTime`
+inyectado, de modo que ningún caso depende del reloj real ni de MariaDB.
+
+| Regla | Caso | Método |
+| --- | --- | --- |
+| V1 | Segunda entrada del mismo día | `entrada_el_mismo_dia_falla_por_doble_marcacion` |
+| V2 | Salida sin entrada | `salida_sin_entrada_falla_por_falta_de_marcacion` |
+| V3 | Segunda salida del mismo día | `salida_duplicada_falla_por_doble_marcacion` |
+| V4 | Entrada y salida en sábado y domingo | `entrada_un_sabado_falla_por_fin_de_semana`, `entrada_un_domingo_falla_por_fin_de_semana`, `salida_un_sabado_falla_por_fin_de_semana`, `salida_un_domingo_falla_por_fin_de_semana` |
+| V5 | 09:30:00 puntual vs. 09:30:01 atrasada | `entrada_a_las_nueve_y_treinta_en_punto_es_puntual`, `entrada_a_las_nueve_y_treinta_y_un_segundo_es_atrasada` |
+| V5 | 09:29:59 puntual | `entrada_antes_del_limite_es_puntual` |
+| V6 | 17:29:59 anticipada vs. 17:30:00 normal | `salida_antes_del_limite_es_anticipada`, `salida_a_las_diecisiete_y_treinta_en_punto_es_normal` |
+| — | Salida anterior o igual a la entrada | `salida_anterior_a_la_entrada_falla`, `salida_a_la_misma_hora_que_la_entrada_falla` |
+| — | Camino feliz de entrada y salida | `entrada_habil_se_registra_como_puntual`, `salida_habil_se_registra_como_normal` |
+| — | Momento nulo y empleado inexistente | `entrada_con_momento_nulo_falla`, `salida_con_momento_nulo_falla`, `entrada_de_empleado_inexistente_delega_la_validacion_en_el_dao` |
+
+Cada caso de borde captura con `ArgumentCaptor` la hora y el estado que el
+servicio entrega al DAO, y verifica que no se inserte ni se actualice nada
+cuando la regla se incumple (`verify(..., never())`).
+
+## `ServicioUsuariosTest`
+
+El servicio instancia sus DAO JDBC en campos privados sin inyección por
+constructor. Para no modificar `src/main/java`, la prueba intercepta la
+construcción de `EmpleadoDaoJdbc` con `mockConstruction` de Mockito y opera
+contra ese doble. Los DAO de área y turno se construyen realmente, pero no
+abren conexión mientras no se invocan.
+
+| Grupo | Casos |
+| --- | --- |
+| Alta (GU-01) | Alta válida con hash PBKDF2 y `activo=true`; correo duplicado; RUN duplicado; clave de 5 caracteres; empleado sin área |
+| Login (RF-1) | Credenciales válidas con rol `EMPLEADO`; rol `ADMINISTRADOR`; correo desconocido; usuario desactivado; clave incorrecta; hash SHA-256 heredado migrado a PBKDF2 |
+| Modificación (GU-02) | Sin clave nueva no se actualiza el hash; con clave nueva se guarda PBKDF2; sin trabajador seleccionado se rechaza |
+| Borrado (GU-03) | `eliminarEmpleado` llama a `cambiarActivo(id, false)`; nunca borra filas |
+
+## `PasswordUtilTest`
+
+| Caso | Detalle |
+| --- | --- |
+| Sal aleatoria | Dos `hash("clave-segura")` son distintos y ambos verifican |
+| Verificación correcta | `verificar(clave, hash)` devuelve `true` |
+| Clave incorrecta | Distinta clave y distinto caso devuelven `false` |
+| Hash SHA-256 histórico | Se acepta en minúsculas y mayúsculas; una clave distinta se rechaza |
+| Hash corrupto | Diez formatos malformados (vacío, sin `$`, iteraciones no numéricas, Base64 inválido, longitudes incorrectas) devuelven `false` sin lanzar excepción |
+| Parámetros nulos | Clave nula o hash nulo devuelven `false` |
+| Clave corta | `PasswordUtil` no impone longitud mínima; la política de 6 caracteres vive en `ServicioUsuarios` |
+
+Las iteraciones reales de PBKDF2 son 600 000, por lo que esta clase tarda unos
+20 segundos: es el costo deliberado de un hash lento, no un problema de la
+prueba.
+
+## `RegistroDaoJdbcTest` (integración)
+
+Se ejecuta solo con el perfil `integration`. Crea en memoria un esquema H2 con
+`src/test/resources/schema-h2.sql`, equivalente al de MariaDB para las tablas
+que usa el DAO:
+
+| Caso | Qué comprueba |
+| --- | --- |
+| Conexión | `Conexion.URL` apunta a la base H2 de prueba |
+| Inserción y consulta | `insertarEntrada` y `buscarPorEmpleadoYFecha` conservan `LocalDate`, `LocalTime`, estados y `null` de salida |
+| Salida | `registrarSalida` completa el registro sin alterar la entrada |
+| Búsqueda negativa | Otro empleado u otra fecha devuelven `null` |
+| Guarda de hora | Una salida anterior a la entrada es rechazada y no modifica la fila |
+| Doble salida | La segunda actualización es rechazada y conserva la primera |
+| Unicidad | Dos entradas el mismo día violan el `UNIQUE (id_empleado, fecha)` |
+| Reportes | `consultaTabla` devuelve nombres de columna y filas con sus tipos JDBC |
+| Limpieza | `eliminarPorEmpleadoYFecha` borra y devuelve las filas afectadas |
+
+`Conexion` lee `db.url`, `db.user` y `db.password` al inicializarse. La prueba
+fija esas propiedades en un bloque estático antes de cargar la clase, de modo
+que el DAO real se conecta a H2 sin cambiar `src/main/java`.
+
+## Cómo ejecutar
+
+```powershell
+# Ciclo corto: solo pruebas unitarias (41 tests)
+.\mvnw.cmd -B test
+
+# Todas las pruebas, incluidas las de integración H2 (50 tests)
+.\mvnw.cmd -B test -Pintegration
+
+# Una clase o un método concreto
+.\mvnw.cmd -B test -Dtest=ServicioAsistenciaTest
+.\mvnw.cmd -B test -Dtest=PasswordUtilTest#verificar_rechaza_la_clave_incorrecta
+```
+
+La salida esperada termina así:
+
+```text
+[INFO] Tests run: 41, Failures: 0, Errors: 0, Skipped: 0
+[INFO] BUILD SUCCESS
+```
+
+Con `-Pintegration` el conteo sube a 50. `.\mvnw.cmd -B verify` agrega el
+informe de cobertura JaCoCo en `target/site/jacoco/index.html` y el análisis de
+SpotBugs.
+
+## Qué NO está cubierto y por qué
+
+- **Interfaz Swing** (`VentanaLogin`, `VentanaAdmin`, `VentanaTrabajador`,
+  `Estilo`, `BotonColor`): no hay pruebas de UI. El proyecto no incluye AssertJ
+  Swing ni un entorno de pantalla virtual, y las ventanas mezclan construcción
+  de componentes con lógica. Se verifica a mano con `docs/GUIA-USUARIO.md`.
+- **Punto de entrada `Principal`**: solo configura el Look and Feel y abre el
+  login; no contiene reglas de negocio.
+- **`PruebaHumo`**: requiere una base MariaDB real, la variable
+  `ALLOW_DEMO_DB_TEST=true` y modifica datos. Es una prueba de humo manual, no
+  parte de Maven.
+- **DAO de empleados, áreas y turnos**: el alcance de esta tarea es
+  `RegistroDaoJdbc`; los CRUD de `EmpleadoDaoJdbc`, `AreaDaoJdbc` y
+  `TurnoDaoJdbc` quedan para una futura prueba de integración.
+- **`Pruebas.java`**: el `main` histórico con `System.out` sigue en
+  `src/test/java` porque el build lo compila sin problema, pero Surefire no lo
+  ejecuta (su nombre no coincide con los patrones `*Test`/`Test*`).
+- **Vistas SQL y migraciones Flyway**: no se prueban; el esquema H2 solo cubre
+  las tablas que usa el DAO de registros.
+
+## Discrepancias encontradas en la lógica
+
+1. **`ServicioUsuarios` no permite inyectar DAO.** Sus tres DAO son campos
+   `private final` inicializados con `new ...Jdbc()`. Se probó con
+   `mockConstruction` para no tocar `src/main/java`; lo recomendable sería un
+   constructor que reciba `EmpleadoDao`, `AreaDao` y `TurnoDao`.
+2. **La longitud mínima de contraseña no está en `PasswordUtil`.** El enunciado
+   la ubicaba en `PasswordUtilTest`, pero la utilidad acepta cualquier longitud;
+   la regla de 6 caracteres se aplica en `ServicioUsuarios.validarDatos`. La
+   prueba unitaria documenta que la utilidad hashea claves cortas y
+   `ServicioUsuariosTest` cubre el rechazo real.
+3. **Un momento nulo produce `NullPointerException`.** `marcarEntrada` y
+   `marcarSalida` llaman a `momento.toLocalDate()` sin validar; no hay
+   `ExcepcionNegocio` con mensaje amigable. Se probó el comportamiento real.
+4. **El servicio no valida que el empleado exista.** Si el DAO no encuentra
+   registro, el servicio inserta la entrada y la FK de la base es la última
+   barrera. Se documenta con una prueba de caracterización; no se cambió el
+   código.
+5. **El límite de salida es inclusivo en 17:30:00.** El código usa
+   `hora.isBefore(HORA_LIMITE_SALIDA)`, así que 17:29:59 es `ANTICIPADA` y
+   17:30:00 es `NORMAL`. Coincide con el enunciado («antes de 17:30»). Lo mismo
+   ocurre con V5: 09:30:00 es `PUNTUAL` y 09:30:01 es `ATRASADA`.
+6. **Salida igual a la entrada rechazada.** La condición
+   `!hora.isAfter(registro.getHoraEntrada())` también rechaza el empate, no solo
+   una salida anterior. Es más estricto que el texto «salida anterior a la
+   entrada»; se documenta con una prueba propia.
+7. **El Javadoc de `Empleado` sigue diciendo SHA-256.** La implementación ya usa
+   PBKDF2 con migración automática de hashes históricos. Es un desajuste de
+   documentación en `src/main/java`, no de comportamiento; no se modificó por
+   las reglas de la tarea.
