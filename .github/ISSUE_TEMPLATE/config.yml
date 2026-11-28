@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Reportar una vulnerabilidad de seguridad
+    url: https://github.com/Sokir1/quimica-andina/security/advisories/new
+    about: No uses un issue público para vulnerabilidades; seguí el procedimiento de SECURITY.md.
+  - name: Documentación del proyecto
+    url: https://github.com/Sokir1/quimica-andina#readme
+    about: Arquitectura, guía de usuario, contribución y cómo ejecutar la aplicación.

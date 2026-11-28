@@ -1,0 +1,97 @@
+name: Reporte de error
+description: Informá un comportamiento incorrecto o una falla de la aplicación.
+title: '[Error]: '
+labels: ['bug']
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Gracias por tomarte el tiempo de reportar. Revisá primero los
+        [issues existentes](https://github.com/Sokir1/quimica-andina/issues) para
+        no duplicar el reporte.
+
+        No incluyas datos personales reales (nombres, RUN, correos, teléfonos)
+        ni contraseñas. Usá los datos ficticios de `database/schema-demo.sql`.
+
+  - type: textarea
+    id: descripcion
+    attributes:
+      label: Descripción del problema
+      description: ¿Qué esperabas que pasara y qué pasó en su lugar?
+      placeholder: Al marcar la entrada después de las 09:30, el estado...
+    validations:
+      required: true
+
+  - type: textarea
+    id: pasos
+    attributes:
+      label: Pasos para reproducir
+      description: La secuencia mínima y determinista que muestra el problema.
+      value: |
+        1.
+        2.
+        3.
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: Versión o commit
+      description: Versión del `pom.xml` o hash corto del commit que estás usando.
+      placeholder: 2.0.0 / 7c97742
+    validations:
+      required: true
+
+  - type: input
+    id: java
+    attributes:
+      label: Versión de Java
+      description: Salida de `java -version`.
+      placeholder: 21.0.5 (Temurin)
+    validations:
+      required: true
+
+  - type: dropdown
+    id: sistema-operativo
+    attributes:
+      label: Sistema operativo
+      options:
+        - Windows
+        - Linux
+        - macOS
+        - Otro
+    validations:
+      required: true
+
+  - type: dropdown
+    id: base-datos
+    attributes:
+      label: Base de datos
+      options:
+        - MariaDB 11.4
+        - MariaDB 11.x
+        - Otra versión de MariaDB
+        - MySQL
+        - No aplica / falla antes de conectar
+    validations:
+      required: true
+
+  - type: textarea
+    id: evidencia
+    attributes:
+      label: Registros o capturas
+      description: Pegá el mensaje de error completo. Quitá cualquier dato personal antes de enviarlo.
+      render: text
+    validations:
+      required: false
+
+  - type: checkboxes
+    id: confirmaciones
+    attributes:
+      label: Confirmaciones
+      options:
+        - label: Verifiqué que el problema no está reportado ya.
+          required: true
+        - label: El reporte no contiene datos personales reales ni contraseñas.
+          required: true

@@ -1,0 +1,18 @@
+# Propietarios del repositorio
+#
+# GitHub solicita revisión a estos usuarios cuando un pull request modifica
+# los archivos indicados. El patrón final cubre todo lo demás.
+
+* @Sokir1
+
+# Build, CI/CD y gobernanza
+/.github/ @Sokir1
+/pom.xml @Sokir1
+/mvnw @Sokir1
+/mvnw.cmd @Sokir1
+
+# Base de datos y documentación
+/database/ @Sokir1
+/docs/ @Sokir1
+/SECURITY.md @Sokir1
+/CHANGELOG.md @Sokir1
