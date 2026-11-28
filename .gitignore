@@ -3,10 +3,13 @@ node_modules/
 .env.*
 !.env.example
 build/
+target/
 *.class
 *.jar
 *.log
 *.tmp
+*.iml
+hs_err_pid*
 __pycache__/
 .idea/
 .vscode/

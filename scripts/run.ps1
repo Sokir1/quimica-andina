@@ -1,8 +1,21 @@
 $ErrorActionPreference = 'Stop'
 $raizProyecto = Split-Path $PSScriptRoot -Parent
-if (-not (Test-Path "$raizProyecto/lib/mysql-connector-j-8.4.0.jar")) {
-    throw 'Agregue MySQL Connector/J 8.4.0 en lib. Consulte README.md.'
+$jar = Join-Path $raizProyecto 'target/asistencia-2.0.0-jar-with-dependencies.jar'
+
+if ([string]::IsNullOrWhiteSpace($env:DB_PASSWORD)) {
+    throw "Falta la variable de entorno DB_PASSWORD. Definila antes de ejecutar, por ejemplo: `$env:DB_PASSWORD = 'tu-clave-local'."
 }
-& "$PSScriptRoot/build.ps1"
-& java -cp "$raizProyecto/build/classes;$raizProyecto/lib/mysql-connector-j-8.4.0.jar" cl.quimicaandina.asistencia.Principal
-if ($LASTEXITCODE -ne 0) { throw 'Falló la ejecución.' }
+
+if (-not (Test-Path $jar)) {
+    throw "No existe el jar ejecutable en target. Ejecutá primero .\scripts\build.ps1."
+}
+
+Push-Location $raizProyecto
+try {
+    & java -jar $jar
+    if ($LASTEXITCODE -ne 0) {
+        throw "La aplicación terminó con código $LASTEXITCODE."
+    }
+} finally {
+    Pop-Location
+}
