@@ -1,83 +1,196 @@
 # Química Andina · Control de asistencia
 
-![Java](https://img.shields.io/badge/Java-21%2B-244b6b?logo=openjdk&logoColor=white)
+![Java 21](https://img.shields.io/badge/Java-21-ED8B00?logo=openjdk&logoColor=white)
+![Maven](https://img.shields.io/badge/build-Maven-C71A36?logo=apachemaven&logoColor=white)
+![MariaDB 11](https://img.shields.io/badge/database-MariaDB%2011-003545?logo=mariadb&logoColor=white)
 ![Swing](https://img.shields.io/badge/UI-Swing-315c45)
-![MariaDB](https://img.shields.io/badge/Database-MariaDB-003545?logo=mariadb)
-![Checks](https://github.com/Sokir1/quimica-andina/actions/workflows/ci.yml/badge.svg)
+[![CI](https://github.com/Sokir1/quimica-andina/actions/workflows/ci.yml/badge.svg)](https://github.com/Sokir1/quimica-andina/actions/workflows/ci.yml)
 
-Aplicación de escritorio para registrar jornadas laborales y consultar asistencia, atrasos y salidas anticipadas. Proyecto académico organizado en capas y preparado para ejecutarse fuera del equipo original.
+Aplicación de escritorio en Java Swing para registrar la entrada y la salida del personal de Química Andina y consultar atrasos, salidas anticipadas e inasistencias sobre MariaDB.
 
-## Funcionalidades
+> Proyecto de portafolio con datos ficticios. Las cuentas, RUN y registros incluidos en `database/schema-demo.sql` no corresponden a personas reales.
 
-- Acceso por rol: administrador y trabajador.
-- Marcación de entrada y salida con validación de duplicados y días hábiles.
-- Gestión de trabajadores, áreas y turnos; desactivación sin borrar el historial.
-- Reportes de asistencia, atrasos, salidas anticipadas e inasistencias.
-- Contraseñas nuevas con PBKDF2 y migración automática del SHA-256 histórico al iniciar sesión.
+## Qué resuelve
+
+El sistema reemplaza la planilla de asistencia manual por un flujo con reglas explícitas. Cada trabajador inicia sesión con su correo, marca su entrada y su salida, y el sistema decide el estado de cada marca. El área de Recursos Humanos administra a las personas, sus áreas, sus turnos y consulta reportes.
+
+Las reglas del caso están implementadas en `ServicioAsistencia`:
+
+| Regla | Qué controla | Comportamiento |
+| --- | --- | --- |
+| **V1** | Doble marcación de entrada | Si ya existe un registro del trabajador para la fecha, rechaza la segunda entrada. |
+| **V2** | Salida sin entrada | Si no hay entrada registrada ese día, rechaza la salida. |
+| **V3** | Doble marcación de salida | Si la salida ya fue registrada, rechaza una segunda salida. |
+| **V4** | Fin de semana | Rechaza entradas y salidas sábado y domingo; la jornada es de lunes a viernes. |
+| **V5** | Atraso | Una entrada después de las **09:30:00** queda como `ATRASADA`; a las 09:30:00 exactas queda `PUNTUAL`. |
+| **V6** | Salida anticipada | Una salida antes de las **17:30:00** queda como `ANTICIPADA`; a las 17:30:00 exactas queda `NORMAL`. |
+
+Además, el sistema confirma cada marcación con fecha, hora y estado (V7 en el código), y exige que la salida sea posterior a la entrada.
+
+Los umbrales de 09:30 y 17:30 son fijos, tal como los define el caso. La tabla `turno` guarda horarios por trabajador y se usa en la asignación y en los reportes, pero todavía no reemplaza esos umbrales. La diferencia está documentada en [deuda técnica](docs/ARCHITECTURE.md#7-deuda-técnica-y-hoja-de-ruta).
 
 ## Arquitectura
 
 ```mermaid
-flowchart LR
-    Swing[Interfaz Swing] --> Servicios[Servicios y validaciones]
-    Servicios --> DAO[DAO JDBC]
-    DAO --> DB[(MariaDB)]
+flowchart TB
+    subgraph Presentacion["Presentación (Swing)"]
+        Login["VentanaLogin"]
+        Admin["VentanaAdmin"]
+        Trabajador["VentanaTrabajador"]
+    end
+
+    subgraph Negocio["Servicio (reglas de negocio)"]
+        SA["ServicioAsistencia"]
+        SU["ServicioUsuarios"]
+    end
+
+    subgraph Persistencia["Acceso a datos (JDBC)"]
+        DAO["Interfaces DAO + implementaciones JDBC"]
+        Conexion["Conexion"]
+    end
+
+    DB[("MariaDB<br/>sistema_asistencia")]
+
+    Login --> SU
+    Admin --> SU
+    Admin -.->|"reportes de solo lectura"| DAO
+    Trabajador --> SA
+    SA --> DAO
+    SU --> DAO
+    DAO --> Conexion
+    Conexion --> DB
 ```
 
-`src/main/java` contiene interfaz, servicios, entidades y DAO. `src/test/java` verifica reglas sin base de datos; `database` contiene el esquema de demostración y una migración para instalaciones anteriores.
+La regla de dependencia es descendente: la interfaz conoce servicios y modelos; los servicios conocen interfaces DAO y modelos; las implementaciones JDBC conocen SQL y MariaDB; los modelos no dependen de ninguna capa. La interfaz no escribe SQL, salvo la excepción consciente de `VentanaAdmin`, que ejecuta consultas de reporte de solo lectura a través de `RegistroDao`. No hay dependencias inversas desde datos hacia interfaz.
 
-## Compilar y probar
+El detalle de capas, el modelo de datos, las secuencias y las decisiones está en [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
-El proyecto usa **Maven** y trae su propio wrapper: no hace falta instalar Maven, solo **JDK 21 o superior**.
+## Cómo ejecutarlo
+
+### Requisitos
+
+- **JDK 21** o superior. El `pom.xml` fija `maven.compiler.release` en 21.
+- **MariaDB 11** (el esquema usa sintaxis compatible con MariaDB 10.4 o superior).
+- **PowerShell** en Windows para los comandos `.\mvnw.cmd`; en Linux o macOS se usa `./mvnw`.
+- **Docker** solo si se ejecutan las pruebas de integración que usan Testcontainers.
+
+No hace falta instalar Maven: el repositorio incluye Maven Wrapper.
+
+### 1. Crear la base de datos
+
+Importá `database/schema-demo.sql` en una instancia de MariaDB **sin una base `sistema_asistencia` previa**. El script crea la base, las tablas, las vistas y los datos de demostración; no elimina bases existentes.
+
+Podés hacerlo con DBeaver, HeidiSQL o la consola de MariaDB:
 
 ```powershell
-.\mvnw.cmd clean verify                    # compila, ejecuta pruebas, cobertura y análisis estático
-.\mvnw.cmd test                            # solo pruebas unitarias
-.\mvnw.cmd -Pintegration verify            # incluye las pruebas de integración (requiere Docker)
+mariadb -u root -p
 ```
 
-El jar ejecutable se genera en `target/asistencia-2.0.0-jar-with-dependencies.jar`. El nivel de registro se controla con la variable de entorno `LOG_LEVEL` (`INFO` por defecto).
+```sql
+source database/schema-demo.sql
+```
 
-## Ejecutar en Windows
+Después creá un usuario de aplicación con permisos mínimos. Ajustá la clave de ejemplo:
 
-Requisitos: **JDK 21+** y **MariaDB 10.4+**. Las dependencias, incluido el driver de MariaDB, las administra Maven mediante el wrapper incluido.
+```sql
+CREATE USER 'asistencia'@'localhost' IDENTIFIED BY 'una-clave-local';
+GRANT SELECT, INSERT, UPDATE ON sistema_asistencia.* TO 'asistencia'@'localhost';
+```
 
-1. Importa `database/schema-demo.sql` en una instalación de demostración sin una base `sistema_asistencia` previa. El script no borra una base existente. Los usuarios incluidos son ficticios.
-2. Crea un usuario de aplicación con permisos SELECT, INSERT, UPDATE y DELETE sobre esa base (DELETE se utiliza en la prueba de humo histórica).
-3. Compila el jar y configura la conexión en PowerShell:
+La operación normal solo necesita `SELECT`, `INSERT` y `UPDATE`. Si la misma cuenta aplica migraciones de esquema, agregá los permisos de DDL que correspondan (`CREATE`, `ALTER`, `INDEX`).
+
+### 2. Configurar la conexión
+
+La aplicación lee `DB_URL`, `DB_USER` y `DB_PASSWORD` del entorno. `DB_PASSWORD` es obligatoria: si falta, el arranque de la conexión falla con un mensaje explícito.
 
 ```powershell
-.\mvnw.cmd -DskipTests package
-$env:DB_URL = 'jdbc:mysql://localhost:3306/sistema_asistencia'
+$env:DB_URL = 'jdbc:mariadb://localhost:3306/sistema_asistencia'
 $env:DB_USER = 'asistencia'
-$env:DB_PASSWORD = 'tu-clave-local'
-./scripts/run.ps1
+$env:DB_PASSWORD = 'una-clave-local'
 ```
 
-Cuenta demo: `admin@example.com` / `demo12345`. Trabajador: `empleado01@example.com` / `demo12345`. Son credenciales de demostración.
-
-Para una base histórica, ejecuta primero `database/migrations/001_password_length.sql`; conserva sus datos y permite almacenar PBKDF2. Las cuentas SHA-256 se actualizan tras un login correcto.
-
-## Verificaciones
+### 3. Compilar y ejecutar
 
 ```powershell
-.\mvnw.cmd test
+.\mvnw.cmd clean package
+java -jar target\asistencia-2.0.0-jar-with-dependencies.jar
 ```
 
-`src/test/java/Pruebas.java` todavía es un programa de comprobaciones manuales: Maven lo compila, pero su migración a JUnit 5 está pendiente. La prueba histórica `PruebaHumo` modifica registros demo y requiere `ALLOW_DEMO_DB_TEST=true`; no forma parte del CI.
+El fat jar incluye el driver de MariaDB y las dependencias de ejecución; no hay que copiar librerías a mano.
 
-Las comprobaciones de `Pruebas` cubren fines de semana, duplicados, límites exactos de 09:30 y 17:30, salidas anteriores o iguales a la entrada y verificación de contraseñas. GitHub Actions ejecuta esas comprobaciones sin conexión a MySQL.
+### Cuentas de demostración
 
-## Mejoras incorporadas
+| Rol | Correo | Clave |
+| --- | --- | --- |
+| Administrador | `admin@example.com` | `demo12345` |
+| Trabajador | `empleado01@example.com` | `demo12345` |
 
-- Conexión por variables de entorno, sin rutas personales ni `root` como valor predeterminado.
-- Compilación separada de las fuentes y scripts reproducibles.
-- Validación de salida posterior a entrada y actualización condicional para impedir que dos peticiones sobrescriban una salida.
-- Contraseñas con sal aleatoria y migración compatible.
-- Esquema de demostración sin eliminación automática de bases y sin datos personales originales.
+Son credenciales ficticias para la base demo. No deben reutilizarse en una instalación real.
 
-## Alcance y próximos pasos
+## Cómo se prueba
 
-Conserva las reglas del caso académico: lunes a viernes, atraso después de 09:30 y salida anticipada antes de 17:30. Los reportes también consideran turnos; unificar ambas reglas por turno es una mejora pendiente. No modela feriados ni turnos nocturnos. Las consultas JDBC de la interfaz siguen siendo síncronas: con una base remota, conviene incorporar `SwingWorker`.
+Las pruebas unitarias no necesitan base de datos: los servicios se prueban con dobles de los DAO y las contraseñas se prueban sin infraestructura.
 
-Autor del repositorio: [Sokir1](https://github.com/Sokir1). Proyecto de portafolio y aprendizaje; conserva la procedencia académica del código.
+```powershell
+# Ciclo corto: solo pruebas unitarias
+.\mvnw.cmd test
+
+# Verificación completa: pruebas, empaquetado, cobertura y análisis estático
+.\mvnw.cmd verify
+```
+
+`verify` genera el informe de cobertura JaCoCo en `target/site/jacoco/index.html` y ejecuta SpotBugs sin frenar el build ante hallazgos.
+
+Las pruebas de integración están etiquetadas con `integration` y se excluyen por defecto. Para incluirlas:
+
+```powershell
+.\mvnw.cmd verify -Pintegration
+```
+
+El perfil `integration` quita esa exclusión. Las pruebas de DAO usan H2 en modo MySQL; las que usan Testcontainers necesitan Docker en ejecución.
+
+La interfaz Swing no tiene pruebas automatizadas de UI; se verifica manualmente con la guía de usuario.
+
+## Estructura del proyecto
+
+| Ruta | Contenido |
+| --- | --- |
+| `pom.xml`, `mvnw.cmd` | Build Maven con Java 21, fat jar ejecutable y perfiles de prueba. |
+| `src/main/java/cl/quimicaandina/asistencia/Principal.java` | Punto de entrada: configura el Look and Feel y abre el login. |
+| `src/main/java/.../modelo/` | `Area`, `Empleado`, `Turno` y `RegistroAsistencia`. |
+| `src/main/java/.../dao/` | Interfaces DAO, implementaciones JDBC, `Conexion` y `ResultadoTabla`. |
+| `src/main/java/.../servicio/` | `ServicioAsistencia` (reglas V1–V6), `ServicioUsuarios` y `ExcepcionNegocio`. |
+| `src/main/java/.../ui/` | Ventanas Swing de login, administración y trabajador, más estilos. |
+| `src/main/java/.../util/` | `PasswordUtil` (PBKDF2), `HashUtil` (SHA-256 heredado) y `PruebaHumo`. |
+| `src/test/java/` | Pruebas JUnit 5 de servicios, contraseñas y DAO. |
+| `database/schema-demo.sql` | Esquema, vistas y datos ficticios de demostración. |
+| `database/migrations/` | Migración de compatibilidad para bases históricas. |
+| `docs/` | Arquitectura, ADRs y guía de usuario. |
+| `scripts/` | Atajos de PowerShell para build, pruebas y ejecución. |
+| `.github/workflows/ci.yml` | Integración continua en GitHub Actions. |
+
+## Decisiones y alcance
+
+El proyecto prioriza un dominio pequeño y verificable. Por eso quedan explícitamente fuera de alcance:
+
+| Fuera de alcance | Por qué |
+| --- | --- |
+| **Nómina y remuneraciones** | Calcular sueldos, bonos, descuentos legales y finiquitos exige reglas laborales y contables que cambian por legislación y contrato. El sistema registra asistencia, no reemplaza una planilla de pago. |
+| **Biometría o control de acceso físico** | Huella, reconocimiento facial o torniquetes agregan hardware, consentimiento y tratamiento de datos sensibles. El caso se resuelve con correo, clave y una acción explícita del trabajador. |
+| **Aplicación móvil** | El escenario es un quiosco o una PC de oficina con conexión directa a MariaDB. Una app móvil requiere API, autenticación, sincronización y despliegue propios. |
+| **Feriados, turnos nocturnos y horas extra** | La regla del caso es lunes a viernes con umbrales fijos de 09:30 y 17:30. Ampliarla requiere un calendario laboral y reglas por turno que hoy no existen. |
+| **Gestión multiempresa** | El modelo asume una sola organización y una única base `sistema_asistencia`. |
+
+Las decisiones de arquitectura están registradas como ADR:
+
+- [ADR 0001 · Java Swing para la interfaz de escritorio](docs/adr/0001-java-swing-para-escritorio.md)
+- [ADR 0002 · JDBC sin ORM](docs/adr/0002-jdbc-sin-orm.md)
+- [ADR 0003 · Reglas de negocio en la capa de servicio](docs/adr/0003-reglas-de-negocio-en-servicio.md)
+- [ADR 0004 · PBKDF2 para contraseñas](docs/adr/0004-pbkdf2-para-contrasenas.md)
+- [ADR 0005 · Pruebas con JUnit 5](docs/adr/0005-pruebas-con-junit.md)
+
+## Documentación
+
+- [Arquitectura, modelo de datos y secuencias](docs/ARCHITECTURE.md)
+- [Guía de usuario](docs/GUIA-USUARIO.md)
+- [Cómo contribuir](CONTRIBUTING.md)

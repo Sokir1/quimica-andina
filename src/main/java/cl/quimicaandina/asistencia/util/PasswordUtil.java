@@ -9,10 +9,12 @@ import java.nio.charset.StandardCharsets;
 /** Contraseñas nuevas con sal aleatoria; compatibilidad de lectura con SHA-256 histórico. */
 public final class PasswordUtil {
     private static final int ITERACIONES = 600_000;
+    /** Generador criptografico reutilizado: crear uno por llamada es innecesario y ruidoso. */
+    private static final SecureRandom RANDOM = new SecureRandom();
     private PasswordUtil() {}
     public static String hash(String clave) {
         byte[] sal = new byte[16];
-        new SecureRandom().nextBytes(sal);
+        RANDOM.nextBytes(sal);
         return "pbkdf2$" + ITERACIONES + "$" + Base64.getEncoder().encodeToString(sal)
             + "$" + Base64.getEncoder().encodeToString(derivar(clave, sal, ITERACIONES));
     }
