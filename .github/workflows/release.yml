@@ -1,0 +1,50 @@
+name: Publicar versión
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Release ${{ github.ref_name }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Descargar el código
+        uses: actions/checkout@v4
+        with:
+          # Historial completo para que las notas autogeneradas encuentren las
+          # versiones y commits anteriores.
+          fetch-depth: 0
+
+      - name: Configurar JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+
+      - name: Preparar Maven Wrapper
+        run: |
+          sed -i 's/\r$//' mvnw
+          chmod +x mvnw
+
+      - name: Construir y verificar el fat jar
+        run: ./mvnw -B -ntp clean verify
+
+      - name: Publicar Release con el fat jar adjunto
+        env:
+          GH_TOKEN: ${{ github.token }}
+        # --generate-notes usa el tag anterior para armar las notas. El jar se
+        # adjunta con su nombre real: asistencia-<versión>-jar-with-dependencies.jar
+        run: |
+          JAR=$(ls target/asistencia-*-jar-with-dependencies.jar)
+          gh release create "${GITHUB_REF_NAME}" "$JAR" \
+            --title "Química Andina ${GITHUB_REF_NAME}" \
+            --generate-notes \
+            --verify-tag

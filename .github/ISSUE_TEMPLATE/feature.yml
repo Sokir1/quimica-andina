@@ -1,0 +1,61 @@
+name: Propuesta de mejora
+description: Proponé una funcionalidad nueva o una mejora del proyecto.
+title: '[Mejora]: '
+labels: ['enhancement']
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Antes de proponer, revisá la [documentación](https://github.com/Sokir1/quimica-andina#readme)
+        y las [decisiones de arquitectura](https://github.com/Sokir1/quimica-andina/tree/main/docs/adr)
+        para verificar que la propuesta no contradiga el alcance del caso.
+
+  - type: textarea
+    id: problema
+    attributes:
+      label: Problema o necesidad
+      description: ¿Qué situación actual motiva la propuesta? Evitá describir solo la solución.
+      placeholder: Hoy los reportes no permiten filtrar por área...
+    validations:
+      required: true
+
+  - type: textarea
+    id: propuesta
+    attributes:
+      label: Propuesta
+      description: Describí el comportamiento esperado y, si aplica, las reglas de negocio.
+      placeholder: Agregar un filtro por área en el reporte...
+    validations:
+      required: true
+
+  - type: textarea
+    id: alternativas
+    attributes:
+      label: Alternativas consideradas
+      description: Otras soluciones evaluadas y por qué no las preferís.
+    validations:
+      required: false
+
+  - type: dropdown
+    id: alcance
+    attributes:
+      label: Área afectada
+      options:
+        - Interfaz (Swing)
+        - Reglas de negocio
+        - Acceso a datos / MariaDB
+        - Build, pruebas o CI
+        - Documentación
+        - Otra
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: confirmaciones
+    attributes:
+      label: Confirmaciones
+      options:
+        - label: La propuesta respeta el alcance del caso y las reglas V1–V6.
+          required: true
+        - label: Revisé que no exista una propuesta igual en los issues abiertos.
+          required: true

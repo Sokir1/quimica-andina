@@ -1,20 +1,122 @@
-name: Java checks
-on: [push, pull_request]
+name: Integración continua
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
 permissions:
   contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  test:
+  build:
+    name: Build y pruebas (Java ${{ matrix.java }})
     runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        java: ['21', '25']
+
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - name: Descargar el código
+        uses: actions/checkout@v4
+
+      - name: Configurar JDK ${{ matrix.java }}
+        uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '25'
-      - name: Compile and test without database
+          java-version: ${{ matrix.java }}
+          cache: maven
+
+      - name: Preparar Maven Wrapper
+        # El mvnw versionado conserva finales de línea CRLF y no tiene bit de
+        # ejecución; en Linux hace falta normalizarlo antes de invocarlo.
         run: |
-          mkdir -p build/classes
-          find src/main/java -name '*.java' > build/sources.txt
-          javac -encoding UTF-8 -d build/classes @build/sources.txt
-          javac -encoding UTF-8 -cp build/classes -d build/classes src/test/java/Pruebas.java
-          java -cp build/classes Pruebas
+          sed -i 's/\r$//' mvnw
+          chmod +x mvnw
+
+      - name: Compilar, probar y verificar
+        run: ./mvnw -B -ntp clean verify
+
+      - name: Subir informe JaCoCo
+        # JaCoCo solo crea target/site/jacoco cuando hay datos de ejecución.
+        # Con pruebas JUnit el informe se publica; sin pruebas aún no existe.
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: jacoco-java-${{ matrix.java }}
+          path: target/site/jacoco/
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Subir jar ejecutable
+        if: matrix.java == '21'
+        uses: actions/upload-artifact@v4
+        with:
+          name: asistencia-fat-jar
+          path: target/asistencia-*-jar-with-dependencies.jar
+          if-no-files-found: error
+          retention-days: 14
+
+  integration:
+    name: Pruebas de integración (MariaDB 11.4)
+    # Solo en push a main: un pull request no debe consumir el servicio de base
+    # de datos ni publicar resultados de integración.
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    services:
+      mariadb:
+        image: mariadb:11.4
+        env:
+          MARIADB_ROOT_PASSWORD: root
+          MARIADB_DATABASE: sistema_asistencia
+          MARIADB_USER: asistencia
+          MARIADB_PASSWORD: asistencia
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=12
+
+    env:
+      # Credenciales locales del servicio, no secretos de producción.
+      DB_URL: jdbc:mariadb://127.0.0.1:3306/sistema_asistencia
+      DB_USER: asistencia
+      DB_PASSWORD: asistencia
+
+    steps:
+      - name: Descargar el código
+        uses: actions/checkout@v4
+
+      - name: Configurar JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+
+      - name: Preparar Maven Wrapper
+        run: |
+          sed -i 's/\r$//' mvnw
+          chmod +x mvnw
+
+      - name: Ejecutar pruebas de integración
+        # El perfil `integration` del pom vacía `excludedGroups`, que es el
+        # mecanismo que expone el proyecto para incluir estas pruebas. No se usa
+        # -Dgroups=integration porque el pom no define esa propiedad: el perfil
+        # es la vía documentada en CONTRIBUTING.md.
+        #
+        # El servicio MariaDB queda disponible por DB_URL para las pruebas que
+        # se conecten a un servidor real; las pruebas con Testcontainers levantan
+        # su propio contenedor y no dependen de este servicio.
+        run: ./mvnw -B -ntp verify -Pintegration
