@@ -1,6 +1,6 @@
 # Química Andina · Control de asistencia
 
-![Java](https://img.shields.io/badge/Java-25-244b6b?logo=openjdk&logoColor=white)
+![Java](https://img.shields.io/badge/Java-21%2B-244b6b?logo=openjdk&logoColor=white)
 ![Swing](https://img.shields.io/badge/UI-Swing-315c45)
 ![MariaDB](https://img.shields.io/badge/Database-MariaDB-003545?logo=mariadb)
 ![Checks](https://github.com/Sokir1/quimica-andina/actions/workflows/ci.yml/badge.svg)
@@ -26,15 +26,28 @@ flowchart LR
 
 `src/main/java` contiene interfaz, servicios, entidades y DAO. `src/test/java` verifica reglas sin base de datos; `database` contiene el esquema de demostración y una migración para instalaciones anteriores.
 
+## Compilar y probar
+
+El proyecto usa **Maven** y trae su propio wrapper: no hace falta instalar Maven, solo **JDK 21 o superior**.
+
+```powershell
+.\mvnw.cmd clean verify                    # compila, ejecuta pruebas, cobertura y análisis estático
+.\mvnw.cmd test                            # solo pruebas unitarias
+.\mvnw.cmd -Pintegration verify            # incluye las pruebas de integración (requiere Docker)
+```
+
+El jar ejecutable se genera en `target/asistencia-2.0.0-jar-with-dependencies.jar`. El nivel de registro se controla con la variable de entorno `LOG_LEVEL` (`INFO` por defecto).
+
 ## Ejecutar en Windows
 
-Requisitos: **JDK 25**, **MariaDB 10.4+** y **MySQL Connector/J 8.4.0**. Descarga el driver desde [MySQL](https://dev.mysql.com/downloads/connector/j/) y guarda `mysql-connector-j-8.4.0.jar` en `lib/`.
+Requisitos: **JDK 21+** y **MariaDB 10.4+**. Las dependencias, incluido el driver de MariaDB, las administra Maven mediante el wrapper incluido.
 
 1. Importa `database/schema-demo.sql` en una instalación de demostración sin una base `sistema_asistencia` previa. El script no borra una base existente. Los usuarios incluidos son ficticios.
 2. Crea un usuario de aplicación con permisos SELECT, INSERT, UPDATE y DELETE sobre esa base (DELETE se utiliza en la prueba de humo histórica).
-3. Configura la conexión en PowerShell:
+3. Compila el jar y configura la conexión en PowerShell:
 
 ```powershell
+.\mvnw.cmd -DskipTests package
 $env:DB_URL = 'jdbc:mysql://localhost:3306/sistema_asistencia'
 $env:DB_USER = 'asistencia'
 $env:DB_PASSWORD = 'tu-clave-local'
@@ -48,12 +61,12 @@ Para una base histórica, ejecuta primero `database/migrations/001_password_leng
 ## Verificaciones
 
 ```powershell
-./scripts/test.ps1
+.\mvnw.cmd test
 ```
 
-La prueba histórica `PruebaHumo` modifica registros demo y requiere `ALLOW_DEMO_DB_TEST=true`; no forma parte del CI.
+`src/test/java/Pruebas.java` todavía es un programa de comprobaciones manuales: Maven lo compila, pero su migración a JUnit 5 está pendiente. La prueba histórica `PruebaHumo` modifica registros demo y requiere `ALLOW_DEMO_DB_TEST=true`; no forma parte del CI.
 
-Las pruebas cubren fines de semana, duplicados, límites exactos de 09:30 y 17:30, salidas anteriores o iguales a la entrada y verificación de contraseñas. GitHub Actions ejecuta las mismas pruebas sin conexión a MySQL.
+Las comprobaciones de `Pruebas` cubren fines de semana, duplicados, límites exactos de 09:30 y 17:30, salidas anteriores o iguales a la entrada y verificación de contraseñas. GitHub Actions ejecuta esas comprobaciones sin conexión a MySQL.
 
 ## Mejoras incorporadas
 
