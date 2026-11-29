@@ -78,9 +78,11 @@ final class DialogoEmpleado extends JDialog {
     private final JCheckBox chequeoActivo = new JCheckBox(Textos.t("campo.activo"));
     private final PanelMensaje banner = new PanelMensaje(420);
     private final JButton botonGuardar = Estilo.botonPrimario(Textos.t("comun.guardar"));
+    private final JButton botonCancelar = Estilo.botonSecundario(Textos.t("comun.cancelar"));
 
     private JComponent primerError;
     private boolean guardado;
+    private boolean guardando;
 
     DialogoEmpleado(Window propietario, Empleado original, List<Area> areas, List<Turno> turnos,
             boolean creacion, AccionGuardar accion) {
@@ -249,7 +251,6 @@ final class DialogoEmpleado extends JDialog {
 
         JPanel botones = new JPanel(new FlowLayout(FlowLayout.RIGHT, 10, 0));
         botones.setOpaque(false);
-        JButton botonCancelar = Estilo.botonSecundario(Textos.t("comun.cancelar"));
         botonCancelar.setMnemonic(KeyEvent.VK_C);
         botonCancelar.addActionListener(evento -> dispose());
         botonGuardar.setMnemonic(KeyEvent.VK_G);
@@ -308,6 +309,9 @@ final class DialogoEmpleado extends JDialog {
     }
 
     private void guardar() {
+        if (guardando) {
+            return;
+        }
         limpiarErrores();
         banner.ocultar();
         if (!validar()) {
@@ -320,19 +324,30 @@ final class DialogoEmpleado extends JDialog {
         }
         Empleado empleado = construirEmpleado();
         String clave = new String(campoClave.getPassword());
-        try {
-            accion.guardar(empleado, clave);
-            guardado = true;
-            dispose();
-        } catch (ExcepcionNegocio e) {
-            String mensaje = ErroresUI.limpiarPrefijo(e.getMessage());
-            banner.mostrar(PanelMensaje.Tipo.ERROR, Textos.t("dialogo.error.titulo"), mensaje);
-            marcarCampoDelMensaje(e.getMessage());
-        } catch (RuntimeException e) {
-            ErroresUI.registrar(e);
-            banner.mostrar(PanelMensaje.Tipo.ERROR, Textos.t("dialogo.error.titulo"),
-                    ErroresUI.mensaje(e));
+        guardando = true;
+        TareasUI.ejecutar(this,
+                () -> {
+                    accion.guardar(empleado, clave);
+                },
+                () -> {
+                    guardando = false;
+                    guardado = true;
+                    dispose();
+                },
+                this::mostrarErrorGuardado,
+                botonGuardar, botonCancelar);
+    }
+
+    private void mostrarErrorGuardado(Throwable causa) {
+        guardando = false;
+        String mensaje;
+        if (causa instanceof ExcepcionNegocio) {
+            mensaje = ErroresUI.limpiarPrefijo(causa.getMessage());
+            marcarCampoDelMensaje(causa.getMessage());
+        } else {
+            mensaje = ErroresUI.mensaje(causa);
         }
+        banner.mostrar(PanelMensaje.Tipo.ERROR, Textos.t("dialogo.error.titulo"), mensaje);
     }
 
     private boolean validar() {

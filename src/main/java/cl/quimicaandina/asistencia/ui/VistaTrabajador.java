@@ -3,11 +3,9 @@ package cl.quimicaandina.asistencia.ui;
 import cl.quimicaandina.asistencia.dao.RegistroDao;
 import cl.quimicaandina.asistencia.dao.RegistroDaoJdbc;
 import cl.quimicaandina.asistencia.modelo.Empleado;
-import cl.quimicaandina.asistencia.modelo.RegistroAsistencia;
 import cl.quimicaandina.asistencia.servicio.ServicioAsistencia;
 import java.awt.BorderLayout;
 import java.awt.Color;
-import java.awt.Cursor;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Font;
@@ -22,13 +20,12 @@ import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
 import java.util.Locale;
-import java.util.concurrent.ExecutionException;
+import java.util.Objects;
 import javax.swing.JButton;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JSeparator;
 import javax.swing.SwingConstants;
-import javax.swing.SwingWorker;
 import javax.swing.Timer;
 import javax.swing.border.EmptyBorder;
 
@@ -42,8 +39,8 @@ final class VistaTrabajador extends JPanel {
     private static final LocalDateTime MOMENTO_DEMO = LocalDateTime.of(2026, 11, 27, 17, 42, 10);
 
     private final Empleado empleado;
-    private final ServicioAsistencia servicioAsistencia = new ServicioAsistencia();
-    private final transient RegistroDao registroDao = new RegistroDaoJdbc();
+    private final ServicioAsistencia servicioAsistencia;
+    private final transient RegistroDao registroDao;
     private final Runnable alCerrarSesion;
     private final Runnable alAlternarTema;
     private final boolean modoDemo;
@@ -64,7 +61,16 @@ final class VistaTrabajador extends JPanel {
 
     VistaTrabajador(Empleado empleado, Runnable alCerrarSesion, Runnable alAlternarTema,
             boolean modoDemo) {
-        this.empleado = empleado;
+        this(empleado, alCerrarSesion, alAlternarTema, modoDemo,
+                new ServicioAsistencia(), new RegistroDaoJdbc());
+    }
+
+    /** Constructor con dependencias inyectables para las pruebas de componentes. */
+    VistaTrabajador(Empleado empleado, Runnable alCerrarSesion, Runnable alAlternarTema,
+            boolean modoDemo, ServicioAsistencia servicioAsistencia, RegistroDao registroDao) {
+        this.empleado = Objects.requireNonNull(empleado, "empleado");
+        this.servicioAsistencia = Objects.requireNonNull(servicioAsistencia, "servicioAsistencia");
+        this.registroDao = Objects.requireNonNull(registroDao, "registroDao");
         this.alCerrarSesion = alCerrarSesion;
         this.alAlternarTema = alAlternarTema;
         this.modoDemo = modoDemo;
@@ -113,6 +119,38 @@ final class VistaTrabajador extends JPanel {
         return new VistaTrabajador(DatosDemo.empleado(), () -> {
         }, () -> {
         }, true);
+    }
+
+    JButton getBotonEntrada() {
+        return botonEntrada;
+    }
+
+    JButton getBotonSalida() {
+        return botonSalida;
+    }
+
+    PanelMensaje getPanelMensaje() {
+        return panelMensaje;
+    }
+
+    BadgeEstado getBadgeEntrada() {
+        return badgeEntrada;
+    }
+
+    BadgeEstado getBadgeSalida() {
+        return badgeSalida;
+    }
+
+    JLabel getValorEntrada() {
+        return valorEntrada;
+    }
+
+    JLabel getValorSalida() {
+        return valorSalida;
+    }
+
+    JLabel getTextoEstado() {
+        return textoEstado;
     }
 
     void enfocarInicial() {
@@ -292,24 +330,25 @@ final class VistaTrabajador extends JPanel {
     }
 
     private void actualizarEstadoDia() {
-        try {
-            RegistroAsistencia registro = registroDao.buscarPorEmpleadoYFecha(
-                    empleado.getIdEmpleado(), LocalDate.now());
-            if (registro == null) {
-                mostrarEstadoDia(null, null, null, null, Textos.t("trabajador.estado.sinRegistro"));
-                return;
-            }
-            String horaEntrada = formatear(registro.getHoraEntrada());
-            String horaSalida = formatear(registro.getHoraSalida());
-            String texto = registro.getHoraSalida() == null
-                    ? Textos.t("trabajador.estado.faltaSalida")
-                    : Textos.t("trabajador.estado.jornadaCompleta");
-            mostrarEstadoDia(horaEntrada, registro.getEstadoEntrada(),
-                    horaSalida, registro.getEstadoSalida(), texto);
-        } catch (RuntimeException e) {
-            ErroresUI.registrar(e);
-            mostrarEstadoDia(null, null, null, null, Textos.t("trabajador.estado.noDisponible"));
-        }
+        TareasUI.ejecutar(this,
+                () -> registroDao.buscarPorEmpleadoYFecha(
+                        empleado.getIdEmpleado(), LocalDate.now()),
+                registro -> {
+                    if (registro == null) {
+                        mostrarEstadoDia(null, null, null, null,
+                                Textos.t("trabajador.estado.sinRegistro"));
+                        return;
+                    }
+                    String horaEntrada = formatear(registro.getHoraEntrada());
+                    String horaSalida = formatear(registro.getHoraSalida());
+                    String texto = registro.getHoraSalida() == null
+                            ? Textos.t("trabajador.estado.faltaSalida")
+                            : Textos.t("trabajador.estado.jornadaCompleta");
+                    mostrarEstadoDia(horaEntrada, registro.getEstadoEntrada(),
+                            horaSalida, registro.getEstadoSalida(), texto);
+                },
+                error -> mostrarEstadoDia(null, null, null, null,
+                        Textos.t("trabajador.estado.noDisponible")));
     }
 
     private void mostrarEstadoDia(String horaEntrada, String estadoEntrada,
@@ -330,50 +369,27 @@ final class VistaTrabajador extends JPanel {
             return;
         }
         marcando = true;
-        bloquear(true);
         panelMensaje.mostrar(PanelMensaje.Tipo.INFO, Textos.t("trabajador.marcando.titulo"),
                 Textos.t("trabajador.marcando.detalle"));
-        SwingWorker<String, Void> trabajador = new SwingWorker<>() {
-            @Override
-            protected String doInBackground() {
-                return entrada
+        TareasUI.ejecutar(this,
+                () -> entrada
                         ? servicioAsistencia.marcarEntrada(empleado.getIdEmpleado())
-                        : servicioAsistencia.marcarSalida(empleado.getIdEmpleado());
-            }
-
-            @Override
-            protected void done() {
-                try {
-                    String mensaje = get();
+                        : servicioAsistencia.marcarSalida(empleado.getIdEmpleado()),
+                mensaje -> {
+                    marcando = false;
                     panelMensaje.mostrar(PanelMensaje.Tipo.EXITO,
                             Textos.t("trabajador.confirmacion.titulo"),
                             ErroresUI.limpiarPrefijo(mensaje));
                     if (!modoDemo) {
                         actualizarEstadoDia();
                     }
-                } catch (ExecutionException e) {
-                    Throwable causa = e.getCause() == null ? e : e.getCause();
-                    ErroresUI.registrar(causa);
-                    panelMensaje.mostrar(PanelMensaje.Tipo.ERROR,
-                            Textos.t("trabajador.error.titulo"), ErroresUI.mensaje(causa));
-                } catch (InterruptedException e) {
-                    Thread.currentThread().interrupt();
-                    panelMensaje.mostrar(PanelMensaje.Tipo.ERROR,
-                            Textos.t("trabajador.error.titulo"), Textos.t("comun.error.generico"));
-                } finally {
+                },
+                error -> {
                     marcando = false;
-                    bloquear(false);
-                }
-            }
-        };
-        trabajador.execute();
-    }
-
-    private void bloquear(boolean bloqueado) {
-        botonEntrada.setEnabled(!bloqueado);
-        botonSalida.setEnabled(!bloqueado);
-        setCursor(bloqueado ? Cursor.getPredefinedCursor(Cursor.WAIT_CURSOR)
-                : Cursor.getDefaultCursor());
+                    panelMensaje.mostrar(PanelMensaje.Tipo.ERROR,
+                            Textos.t("trabajador.error.titulo"), ErroresUI.mensaje(error));
+                },
+                botonEntrada, botonSalida);
     }
 
     @Override

@@ -432,7 +432,10 @@ reseteá con `docker compose down -v` y usá `scripts/migrate.ps1`.
 6. **Regenerar el snapshot.** `database/schema-demo.sql` debe reflejar V1..Vn.
    Se regenera concatenando las migraciones en orden debajo de la cabecera
    (`CREATE DATABASE IF NOT EXISTS` + `USE`). No contiene `flyway_schema_history`
-   porque es para importación manual, no para Flyway.
+   porque es para importación manual, no para Flyway. `SchemaMigrationsTest`
+   se ejecuta con `.\mvnw.cmd -B test` y falla si las versiones no son
+   consecutivas, si la copia de recursos no coincide o si el snapshot no es la
+   concatenación exacta de las migraciones.
 7. **Revisar antes de aplicar.** En bases con datos, comprobá que las reglas
    nuevas se cumplan. Ejemplos para V3:
 

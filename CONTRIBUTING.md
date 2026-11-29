@@ -108,7 +108,7 @@ Antes de escribir código, respondé por escrito:
 
 ### 3. Agregá pruebas automatizadas
 
-Las pruebas nuevas van en `src/test/java` con JUnit 5, Mockito y AssertJ. No agregues un `main` con `System.out`: la suite se ejecuta con Maven.
+Las pruebas nuevas van en `src/test/java` con JUnit 5, Mockito y AssertJ. Las de componentes Swing usan `-Djava.awt.headless=true` (ya configurado en el `pom.xml`) y se apoyan en `UiTestSupport`. No agregues un `main` con `System.out`: la suite se ejecuta con Maven.
 
 Ejemplo de una prueba de límite para una entrada:
 

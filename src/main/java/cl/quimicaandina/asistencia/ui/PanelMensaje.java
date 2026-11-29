@@ -83,6 +83,21 @@ public final class PanelMensaje extends JPanel {
         repaint();
     }
 
+    /** Texto del título; visible para las pruebas de componentes headless. */
+    String tituloMostrado() {
+        return titulo.getText();
+    }
+
+    /** Detalle con el HTML escapado; visible para las pruebas de componentes headless. */
+    String detalleMostrado() {
+        return detalle.getText();
+    }
+
+    /** Tipo semántico del último mensaje; visible para las pruebas de componentes. */
+    Tipo tipoActual() {
+        return tipo;
+    }
+
     @Override
     protected void paintComponent(Graphics graphics) {
         Graphics2D g = (Graphics2D) graphics.create();

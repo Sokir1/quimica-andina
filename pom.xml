@@ -163,7 +163,7 @@
                 <configuration>
                     <!-- Las pruebas de integración (Testcontainers) solo corren con -Pintegration -->
                     <excludedGroups>${grupos.excluidos}</excludedGroups>
-                    <argLine>@{argLine} -Dfile.encoding=UTF-8</argLine>
+                    <argLine>@{argLine} -Dfile.encoding=UTF-8 -Djava.awt.headless=true</argLine>
                 </configuration>
             </plugin>
 

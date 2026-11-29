@@ -25,6 +25,7 @@ import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.regex.Pattern;
 import javax.swing.JButton;
 import javax.swing.JComboBox;
@@ -118,8 +119,8 @@ final class VistaAdmin extends JPanel {
     private final Runnable alCerrarSesion;
     private final Runnable alAlternarTema;
     private final boolean modoDemo;
-    private final ServicioUsuarios servicioUsuarios = new ServicioUsuarios();
-    private final transient RegistroDao registroDao = new RegistroDaoJdbc();
+    private final ServicioUsuarios servicioUsuarios;
+    private final transient RegistroDao registroDao;
 
     private final JTabbedPane pestanas = new JTabbedPane();
     private final JTable tablaEmpleados = new JTable();
@@ -148,6 +149,9 @@ final class VistaAdmin extends JPanel {
     private final JLabel estadoBarra = new JLabel(" ");
     private final JButton botonEditar = Estilo.botonSecundario(Textos.t("admin.empleados.editar"));
     private final JButton botonEliminar = Estilo.botonPeligro(Textos.t("admin.empleados.eliminar"));
+    private final JButton botonNuevo = Estilo.botonPrimario(Textos.t("admin.empleados.nuevo"));
+    private final JButton botonActualizar = Estilo.botonSecundario(Textos.t("comun.actualizar"));
+    private final JButton botonExportar = Estilo.botonSecundario(Textos.t("comun.exportar"));
 
     private List<Empleado> empleados = List.of();
     private List<Area> areas = List.of();
@@ -155,10 +159,19 @@ final class VistaAdmin extends JPanel {
 
     VistaAdmin(Empleado administrador, Runnable alAlternarTema, Runnable alCerrarSesion,
             boolean modoDemo) {
-        this.administrador = administrador;
+        this(administrador, alAlternarTema, alCerrarSesion, modoDemo,
+                new ServicioUsuarios(), new RegistroDaoJdbc());
+    }
+
+    /** Constructor con dependencias inyectables para las pruebas de componentes. */
+    VistaAdmin(Empleado administrador, Runnable alAlternarTema, Runnable alCerrarSesion,
+            boolean modoDemo, ServicioUsuarios servicioUsuarios, RegistroDao registroDao) {
+        this.administrador = Objects.requireNonNull(administrador, "administrador");
         this.alAlternarTema = alAlternarTema;
         this.alCerrarSesion = alCerrarSesion;
         this.modoDemo = modoDemo;
+        this.servicioUsuarios = Objects.requireNonNull(servicioUsuarios, "servicioUsuarios");
+        this.registroDao = Objects.requireNonNull(registroDao, "registroDao");
 
         setLayout(new BorderLayout());
         setOpaque(true);
@@ -215,6 +228,38 @@ final class VistaAdmin extends JPanel {
 
     void enfocarInicial() {
         busqueda.requestFocusInWindow();
+    }
+
+    JTabbedPane getPestanas() {
+        return pestanas;
+    }
+
+    JTable getTablaEmpleados() {
+        return tablaEmpleados;
+    }
+
+    JTable getTablaAreas() {
+        return tablaAreas;
+    }
+
+    JTable getTablaTurnos() {
+        return tablaTurnos;
+    }
+
+    JTable getTablaRegistros() {
+        return tablaRegistros;
+    }
+
+    JTable getTablaReportes() {
+        return tablaReportes;
+    }
+
+    JLabel getValorActivos() {
+        return valorActivos;
+    }
+
+    JLabel getContadorEmpleados() {
+        return contadorEmpleados;
     }
 
     private JPanel crearCabecera() {
@@ -356,7 +401,6 @@ final class VistaAdmin extends JPanel {
         JPanel derecha = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
         derecha.setOpaque(false);
 
-        JButton botonNuevo = Estilo.botonPrimario(Textos.t("admin.empleados.nuevo"));
         botonNuevo.setIcon(Icono.agregar(16, Estilo.contraste(Estilo.primario())));
         botonNuevo.setMnemonic(KeyEvent.VK_N);
         botonNuevo.addActionListener(evento -> nuevoEmpleado());
@@ -371,12 +415,10 @@ final class VistaAdmin extends JPanel {
         botonEliminar.setEnabled(false);
         botonEliminar.addActionListener(evento -> eliminarEmpleado());
 
-        JButton botonActualizar = Estilo.botonSecundario(Textos.t("comun.actualizar"));
         botonActualizar.setIcon(Icono.refrescar(16, Estilo.primario()));
         botonActualizar.setMnemonic(KeyEvent.VK_A);
         botonActualizar.addActionListener(evento -> cargarEmpleados());
 
-        JButton botonExportar = Estilo.botonSecundario(Textos.t("comun.exportar"));
         botonExportar.setIcon(Icono.descargar(16, Estilo.primario()));
         botonExportar.setMnemonic(KeyEvent.VK_X);
         botonExportar.addActionListener(evento -> exportarEmpleados());
@@ -418,16 +460,18 @@ final class VistaAdmin extends JPanel {
     }
 
     private void cargarEmpleados() {
-        if (!modoDemo) {
-            try {
-                empleados = servicioUsuarios.listarEmpleados();
-            } catch (RuntimeException e) {
-                ErroresUI.registrar(e);
-                mostrarEstado(PanelMensaje.Tipo.ERROR, Textos.t("admin.error.carga"));
-                return;
-            }
+        if (modoDemo) {
+            refrescarTablaEmpleados();
+            return;
         }
-        refrescarTablaEmpleados();
+        TareasUI.ejecutar(this,
+                servicioUsuarios::listarEmpleados,
+                lista -> {
+                    empleados = lista;
+                    refrescarTablaEmpleados();
+                },
+                error -> mostrarEstado(PanelMensaje.Tipo.ERROR, Textos.t("admin.error.carga")),
+                botonNuevo, botonEditar, botonEliminar, botonActualizar, botonExportar);
     }
 
     private void refrescarTablaEmpleados() {
@@ -540,14 +584,16 @@ final class VistaAdmin extends JPanel {
         if (!confirmado) {
             return;
         }
-        try {
-            servicioUsuarios.eliminarEmpleado(seleccionado.getIdEmpleado());
-            cargarEmpleados();
-            mostrarEstado(PanelMensaje.Tipo.EXITO, Textos.t("admin.empleados.eliminado"));
-        } catch (RuntimeException e) {
-            ErroresUI.registrar(e);
-            mostrarEstado(PanelMensaje.Tipo.ERROR, ErroresUI.mensaje(e));
-        }
+        TareasUI.ejecutar(this,
+                () -> {
+                    servicioUsuarios.eliminarEmpleado(seleccionado.getIdEmpleado());
+                },
+                () -> {
+                    cargarEmpleados();
+                    mostrarEstado(PanelMensaje.Tipo.EXITO, Textos.t("admin.empleados.eliminado"));
+                },
+                error -> mostrarEstado(PanelMensaje.Tipo.ERROR, ErroresUI.mensaje(error)),
+                botonEliminar);
     }
 
     private void exportarEmpleados() {
@@ -608,15 +654,20 @@ final class VistaAdmin extends JPanel {
     }
 
     private void cargarAreas() {
-        if (!modoDemo) {
-            try {
-                areas = servicioUsuarios.listarAreas();
-            } catch (RuntimeException e) {
-                ErroresUI.registrar(e);
-                mostrarEstado(PanelMensaje.Tipo.ERROR, Textos.t("admin.error.carga"));
-                return;
-            }
+        if (modoDemo) {
+            aplicarAreas();
+            return;
         }
+        TareasUI.ejecutar(this,
+                servicioUsuarios::listarAreas,
+                lista -> {
+                    areas = lista;
+                    aplicarAreas();
+                },
+                error -> mostrarEstado(PanelMensaje.Tipo.ERROR, Textos.t("admin.error.carga")));
+    }
+
+    private void aplicarAreas() {
         DefaultTableModel modelo = (DefaultTableModel) tablaAreas.getModel();
         modelo.setRowCount(0);
         for (Area area : areas) {
@@ -678,15 +729,20 @@ final class VistaAdmin extends JPanel {
     }
 
     private void cargarTurnos() {
-        if (!modoDemo) {
-            try {
-                turnos = servicioUsuarios.listarTurnos();
-            } catch (RuntimeException e) {
-                ErroresUI.registrar(e);
-                mostrarEstado(PanelMensaje.Tipo.ERROR, Textos.t("admin.error.carga"));
-                return;
-            }
+        if (modoDemo) {
+            aplicarTurnos();
+            return;
         }
+        TareasUI.ejecutar(this,
+                servicioUsuarios::listarTurnos,
+                lista -> {
+                    turnos = lista;
+                    aplicarTurnos();
+                },
+                error -> mostrarEstado(PanelMensaje.Tipo.ERROR, Textos.t("admin.error.carga")));
+    }
+
+    private void aplicarTurnos() {
         DefaultTableModel modelo = (DefaultTableModel) tablaTurnos.getModel();
         modelo.setRowCount(0);
         for (Turno turno : turnos) {
@@ -778,16 +834,15 @@ final class VistaAdmin extends JPanel {
             contadorRegistros.setText(Textos.t("admin.registros.contador", tablaRegistros.getRowCount()));
             return;
         }
-        try {
-            String sql = String.format(Locale.ROOT, SQL_REGISTROS, desde, hasta);
-            ResultadoTabla resultado = registroDao.consultaTabla(sql);
-            llenarTabla(tablaRegistros, resultado);
-            contadorRegistros.setText(Textos.t("admin.registros.contador",
-                    resultado.getFilas().size()));
-        } catch (RuntimeException e) {
-            ErroresUI.registrar(e);
-            mostrarEstado(PanelMensaje.Tipo.ERROR, Textos.t("admin.registros.error"));
-        }
+        String sql = String.format(Locale.ROOT, SQL_REGISTROS, desde, hasta);
+        TareasUI.ejecutar(this,
+                () -> registroDao.consultaTabla(sql),
+                resultado -> {
+                    llenarTabla(tablaRegistros, resultado);
+                    contadorRegistros.setText(Textos.t("admin.registros.contador",
+                            resultado.getFilas().size()));
+                },
+                error -> mostrarEstado(PanelMensaje.Tipo.ERROR, Textos.t("admin.registros.error")));
     }
 
     private LocalDate leerFecha(JTextField campo, String nombre) {
@@ -866,15 +921,14 @@ final class VistaAdmin extends JPanel {
                     tablaReportes.getRowCount()));
             return;
         }
-        try {
-            ResultadoTabla resultado = registroDao.consultaTabla(reporte.sql);
-            llenarTabla(tablaReportes, resultado);
-            contadorReportes.setText(Textos.t("admin.reportes.contador",
-                    resultado.getFilas().size()));
-        } catch (RuntimeException e) {
-            ErroresUI.registrar(e);
-            mostrarEstado(PanelMensaje.Tipo.ERROR, Textos.t("admin.reportes.error"));
-        }
+        TareasUI.ejecutar(this,
+                () -> registroDao.consultaTabla(reporte.sql),
+                resultado -> {
+                    llenarTabla(tablaReportes, resultado);
+                    contadorReportes.setText(Textos.t("admin.reportes.contador",
+                            resultado.getFilas().size()));
+                },
+                error -> mostrarEstado(PanelMensaje.Tipo.ERROR, Textos.t("admin.reportes.error")));
     }
 
     private ResultadoTabla datosDemoReporte(Reporte reporte) {

@@ -3,7 +3,6 @@ package cl.quimicaandina.asistencia.ui;
 import cl.quimicaandina.asistencia.modelo.Empleado;
 import cl.quimicaandina.asistencia.servicio.ServicioUsuarios;
 import java.awt.BorderLayout;
-import java.awt.Cursor;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Font;
@@ -13,7 +12,7 @@ import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
 import java.awt.Insets;
 import java.awt.event.KeyEvent;
-import java.util.concurrent.ExecutionException;
+import java.util.Objects;
 import javax.swing.JButton;
 import javax.swing.JComponent;
 import javax.swing.JLabel;
@@ -22,7 +21,6 @@ import javax.swing.JPasswordField;
 import javax.swing.JProgressBar;
 import javax.swing.JTextField;
 import javax.swing.SwingUtilities;
-import javax.swing.SwingWorker;
 import javax.swing.border.EmptyBorder;
 import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
@@ -35,7 +33,7 @@ final class VistaLogin extends JPanel {
         void ingresar(Empleado empleado);
     }
 
-    private final ServicioUsuarios servicioUsuarios = new ServicioUsuarios();
+    private final ServicioUsuarios servicioUsuarios;
     private final AlIngresar alIngresar;
     private final Runnable alAlternarTema;
     private final JTextField campoCorreo = Estilo.campoTexto(
@@ -48,8 +46,14 @@ final class VistaLogin extends JPanel {
     private boolean cargando;
 
     VistaLogin(AlIngresar alIngresar, Runnable alAlternarTema) {
-        this.alIngresar = alIngresar;
-        this.alAlternarTema = alAlternarTema;
+        this(alIngresar, alAlternarTema, new ServicioUsuarios());
+    }
+
+    /** Constructor con servicio inyectable para las pruebas de componentes. */
+    VistaLogin(AlIngresar alIngresar, Runnable alAlternarTema, ServicioUsuarios servicioUsuarios) {
+        this.alIngresar = Objects.requireNonNull(alIngresar, "alIngresar");
+        this.alAlternarTema = Objects.requireNonNull(alAlternarTema, "alAlternarTema");
+        this.servicioUsuarios = Objects.requireNonNull(servicioUsuarios, "servicioUsuarios");
 
         setLayout(new BorderLayout());
         setOpaque(true);
@@ -71,6 +75,22 @@ final class VistaLogin extends JPanel {
 
     JButton getBotonEntrar() {
         return botonEntrar;
+    }
+
+    JTextField getCampoCorreo() {
+        return campoCorreo;
+    }
+
+    JPasswordField getCampoClave() {
+        return campoClave;
+    }
+
+    MensajeError getMensajeError() {
+        return mensajeError;
+    }
+
+    JProgressBar getProgreso() {
+        return progreso;
     }
 
     void enfocarInicial() {
@@ -228,33 +248,24 @@ final class VistaLogin extends JPanel {
         String correo = campoCorreo.getText().trim();
         String clave = new String(campoClave.getPassword());
         cargando = true;
-        actualizarEstadoCarga(true);
         mensajeError.limpiar();
-        SwingWorker<Empleado, Void> trabajador = new SwingWorker<>() {
-            @Override
-            protected Empleado doInBackground() {
-                return servicioUsuarios.autenticar(correo, clave);
-            }
-
-            @Override
-            protected void done() {
-                try {
-                    Empleado empleado = get();
+        TareasUI.ejecutar(this,
+                () -> servicioUsuarios.autenticar(correo, clave),
+                empleado -> {
+                    terminarCarga();
                     alIngresar.ingresar(empleado);
-                } catch (ExecutionException e) {
-                    Throwable causa = e.getCause() == null ? e : e.getCause();
-                    ErroresUI.registrar(causa);
+                },
+                causa -> {
+                    terminarCarga();
                     mensajeError.mostrar(ErroresUI.mensaje(causa));
-                } catch (InterruptedException e) {
-                    Thread.currentThread().interrupt();
-                    mensajeError.mostrar(Textos.t("comun.error.generico"));
-                } finally {
-                    cargando = false;
-                    actualizarEstadoCarga(false);
-                }
-            }
-        };
-        trabajador.execute();
+                },
+                botonEntrar, campoCorreo, campoClave);
+        actualizarEstadoCarga(true);
+    }
+
+    private void terminarCarga() {
+        cargando = false;
+        actualizarEstadoCarga(false);
     }
 
     private boolean validar() {
@@ -296,13 +307,8 @@ final class VistaLogin extends JPanel {
     }
 
     private void actualizarEstadoCarga(boolean activo) {
-        botonEntrar.setEnabled(!activo);
-        campoCorreo.setEnabled(!activo);
-        campoClave.setEnabled(!activo);
         botonEntrar.setText(activo ? Textos.t("login.boton.ingresando") : Textos.t("login.boton.entrar"));
         progreso.setVisible(activo);
-        setCursor(activo ? Cursor.getPredefinedCursor(Cursor.WAIT_CURSOR)
-                : Cursor.getDefaultCursor());
     }
 
     @Override

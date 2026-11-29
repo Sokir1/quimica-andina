@@ -32,6 +32,12 @@ y el versionado sigue [Semantic Versioning](https://semver.org/lang/es/).
 - Documentación de arquitectura, ADRs, guía de usuario y guía de contribución.
 - Infraestructura de pruebas declarada en el `pom.xml`: JUnit 5, Mockito,
   AssertJ, H2, Testcontainers y perfil `integration`.
+- Pruebas de componentes Swing en modo headless para login, portal del
+  trabajador, panel de administración, badges, panel de mensajes y exportación
+  CSV, más una prueba del contrato asincrónico de `TareasUI`.
+- `SchemaMigrationsTest`: verifica versiones consecutivas, copia sincronizada de
+  migraciones en recursos, concatenación exacta de `database/schema-demo.sql` y
+  validez/restricciones de `schema-h2.sql`.
 
 ### Cambiado
 
@@ -48,6 +54,11 @@ y el versionado sigue [Semantic Versioning](https://semver.org/lang/es/).
   en la matriz de Java.
 - El README y la guía de contribución describen el flujo Maven, los comandos de
   verificación y el formato de commits.
+- La interfaz ejecuta login, marcaciones, catálogos, empleados y reportes con
+  `TareasUI` (`SwingWorker`) fuera del Event Dispatch Thread, con cursor de
+  espera, controles deshabilitados y manejo uniforme de errores.
+- La documentación de arquitectura marca como resueltas las deudas #5 (JDBC en
+  el EDT) y #9 (snapshot manual), y como mitigada la #11 (cobertura de UI).
 
 ## [1.0.0] - 2026-10-04
 

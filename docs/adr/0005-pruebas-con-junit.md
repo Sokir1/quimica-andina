@@ -58,7 +58,8 @@ La suite se ejecuta con:
 ### Negativas y riesgos
 
 - La suite con H2 no reproduce todas las diferencias de comportamiento de MariaDB.
-- Las pruebas de UI Swing siguen ausentes; la interfaz se valida manualmente.
+- Las ventanas completas y los diálogos modales siguen sin pruebas automatizadas:
+  la suite headless cubre los paneles, pero no un ciclo real de ventana.
 - `PruebaHumo` puede desincronizarse del esquema si no se ejecuta con regularidad.
 - Las pruebas de integración requieren Docker si usan Testcontainers.
 - La cobertura de código mide líneas, no la calidad de las aserciones.

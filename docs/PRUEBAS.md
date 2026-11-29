@@ -7,7 +7,9 @@ alcance.
 La suite usa **JUnit 5**, **Mockito**, **AssertJ** y **H2**. Las pruebas de
 servicios no tocan la base de datos: los DAO se reemplazan por dobles. Las
 pruebas de integración de los DAO abren una base H2 en memoria con el mismo SQL
-que usa la aplicación.
+que usa la aplicación. Las pruebas de componentes Swing corren con
+`-Djava.awt.headless=true` (configurado en el `pom.xml`) y pintan los paneles
+sobre imágenes, sin abrir ventanas reales.
 
 ## Resumen
 
@@ -19,9 +21,17 @@ que usa la aplicación.
 | `PasswordUtilTest` | Unitaria (sin mocks) | 7 | PBKDF2 con sal, verificación, hash corrupto y compatibilidad SHA-256 |
 | `EmpleadoDaoJdbcTest` | Integración (`@Tag("integration")`) | 5 | `activo` persistido al modificar, reactivación y JOIN de listado |
 | `FeriadoDaoJdbcTest` | Integración (`@Tag("integration")`) | 3 | Búsqueda por fecha y listado del calendario V5 |
+| `TareasUITest` | Componentes headless | 3 | Tarea fuera del EDT, callbacks en el EDT, concurrencia y restauración de controles |
+| `VistaLoginTest` | Componentes headless | 3 | Validación local, estado de carga y login exitoso/rechazado |
+| `VistaTrabajadorTest` | Componentes headless | 4 | Estado del día, carga asíncrona y marcaciones exitosas/rechazadas |
+| `VistaAdminTest` | Componentes headless | 2 | Panel demo y carga de catálogos/reportes fuera del EDT |
+| `BadgeEstadoTest` | Componentes headless | 3 | Texto accesible y colores de los badges por estado |
+| `ExportadorCsvTest` | Componentes headless | 3 | Escapado RFC 4180, BOM, orden visible y tabla vacía |
+| `PanelMensajeTest` | Componentes headless | 3 | Visibilidad, tipo, escapado HTML y pintado del banner |
+| `SchemaMigrationsTest` | Unitaria (H2 + archivos) | 7 | Versiones consecutivas, copias sincronizadas, snapshot y SQL H2 |
 | `RegistroDaoJdbcTest` | Integración (`@Tag("integration")`) | 9 | Mapeo JDBC real contra H2 en modo MySQL |
 | `TurnoDaoJdbcTest` | Integración (`@Tag("integration")`) | 3 | Turno asignado al empleado mediante JOIN |
-| **Total** | | **88** | 68 unitarias + 20 de integración |
+| **Total** | | **116** | 96 unitarias (incluye UI headless) + 20 de integración |
 
 ## `ServicioAsistenciaTest`
 
@@ -89,6 +99,36 @@ Las iteraciones reales de PBKDF2 son 600 000, por lo que esta clase tarda unos
 20 segundos: es el costo deliberado de un hash lento, no un problema de la
 prueba.
 
+## Pruebas de componentes Swing (headless)
+
+`UiTestSupport` aplica `Tema.aplicar(false)`, comprueba que la JVM corre sin
+pantalla y ejecuta todas las lecturas/escrituras de componentes en el Event
+Dispatch Thread. Los paneles se construyen directamente (nunca se instancia un
+`JFrame`) y, cuando se prueba el pintado, se disponen sobre un `BufferedImage`.
+
+| Clase | Qué cubre |
+| --- | --- |
+| `TareasUITest` | La tarea corre fuera del EDT; éxito y error vuelven al EDT; dos tareas concurrentes no restauran el botón ni el cursor antes de tiempo |
+| `VistaLoginTest` | Campos vacíos no llaman al servicio; el login válido deshabilita el botón, muestra el progreso y navega; el rechazo muestra el mensaje de negocio y restaura el formulario |
+| `VistaTrabajadorTest` | El panel demo muestra entrada/salida y badges; la consulta inicial y las marcaciones corren fuera del EDT; una regla V4 rechazada muestra el banner de error |
+| `VistaAdminTest` | El panel demo llena las cinco pestañas; la carga real de empleados, áreas, turnos, registros y reportes usa los dobles fuera del EDT y llena las tablas |
+| `BadgeEstadoTest` | Texto, nombre/descripción accesible, colores de éxito/atraso/neutro y pintado del badge |
+| `ExportadorCsvTest` | BOM UTF-8, comillas dobles, comas, saltos de línea, filas filtradas y tabla vacía |
+| `PanelMensajeTest` | Visibilidad inicial, tipo semántico, escapado de HTML, accesibilidad y color de fondo pintado |
+
+## `SchemaMigrationsTest`
+
+Verifica la deuda #9 sin MariaDB ni Docker:
+
+| Caso | Comprobación |
+| --- | --- |
+| Versiones | Las migraciones de `database/migrations` son `V1..Vn` consecutivas |
+| Copias | `src/main/resources/db/migration` contiene los mismos archivos y el mismo contenido |
+| Snapshot | `database/schema-demo.sql` es exactamente la cabecera + migraciones concatenadas con una línea en blanco entre archivos |
+| Sentencias | Cada migración tiene sentencias reconocibles, paréntesis y comillas balanceados (respetando literales y comentarios) |
+| Evolución | El snapshot incluye V2 (`VARCHAR(255)`), las tres vistas, los índices y los CHECK |
+| H2 | `schema-h2.sql` se ejecuta en H2 y rechaza dobles marcas y salidas anteriores a la entrada |
+
 ## `RegistroDaoJdbcTest` (integración)
 
 Se ejecuta solo con el perfil `integration`. Crea en memoria un esquema H2 con
@@ -137,48 +177,55 @@ inexistente devuelve `null` y que `listarTodos` respeta el orden.
 ## Cómo ejecutar
 
 ```powershell
-# Ciclo corto: solo pruebas unitarias (68 tests)
+# Ciclo corto: pruebas unitarias y de componentes headless (96 tests)
 .\mvnw.cmd -B test
 
-# Todas las pruebas, incluidas las de integración H2 (88 tests)
+# Todas las pruebas, incluidas las de integración H2 (116 tests)
 .\mvnw.cmd -B test -Pintegration
 
 # Una clase o un método concreto
 .\mvnw.cmd -B test -Dtest=ServicioAsistenciaTest
-.\mvnw.cmd -B test -Dtest=PasswordUtilTest#verificar_rechaza_la_clave_incorrecta
+.\mvnw.cmd -B test -Dtest=VistaLoginTest#login_valido_corre_fuera_del_edt_y_entrega_el_empleado
 ```
 
 La salida esperada termina así:
 
 ```text
-[INFO] Tests run: 68, Failures: 0, Errors: 0, Skipped: 0
+[INFO] Tests run: 96, Failures: 0, Errors: 0, Skipped: 0
 [INFO] BUILD SUCCESS
 ```
 
-Con `-Pintegration` el conteo sube a 88. `.\mvnw.cmd -B verify` agrega el
+Con `-Pintegration` el conteo sube a 116. `.\mvnw.cmd -B verify` agrega el
 informe de cobertura JaCoCo en `target/site/jacoco/index.html` y el análisis de
 SpotBugs.
 
 ## Qué NO está cubierto y por qué
 
-- **Interfaz Swing** (`VentanaLogin`, `VentanaAdmin`, `VentanaTrabajador`,
-  `Estilo`, `BotonColor`): no hay pruebas de UI. El proyecto no incluye AssertJ
-  Swing ni un entorno de pantalla virtual, y las ventanas mezclan construcción
-  de componentes con lógica. Se verifica a mano con `docs/GUIA-USUARIO.md`.
+- **Ventanas `JFrame` y diálogos modales** (`VentanaLogin`, `VentanaAdmin`,
+  `VentanaTrabajador`, `DialogoEmpleado`): la construcción de un `JFrame` lanza
+  `HeadlessException`, y un `JDialog` modal necesita un ciclo de ventana real.
+  La lógica de los paneles se prueba directamente y el armado de las ventanas se
+  verifica con las capturas headless de `Capturas`.
+- **Look and Feel y detalles visuales** (`Estilo`, `BotonColor`, `Icono`,
+  `Tema`): los colores y el pintado del badge/banner están cubiertos; no se
+  compara pixel a pixel una ventana completa ni se prueba el cambio de tema.
 - **Punto de entrada `Principal`**: solo configura el Look and Feel y abre el
   login; no contiene reglas de negocio.
 - **`PruebaHumo`**: requiere una base MariaDB real, la variable
   `ALLOW_DEMO_DB_TEST=true` y modifica datos. Es una prueba de humo manual, no
   parte de Maven.
-- **`AreaDaoJdbc` y reportes SQL**: `EmpleadoDaoJdbc` y `TurnoDaoJdbc` ya tienen
-  pruebas de integración; quedan fuera `AreaDaoJdbc` y las consultas embebidas
-  de reportes.
+- **`AreaDaoJdbc` y reportes SQL**: `EmpleadoDaoJdbc`, `FeriadoDaoJdbc`,
+  `TurnoDaoJdbc` y `RegistroDaoJdbc` ya tienen pruebas de integración; quedan
+  fuera `AreaDaoJdbc` y las consultas embebidas de reportes.
 - **`Pruebas.java`**: el `main` histórico con `System.out` sigue en
   `src/test/java` porque el build lo compila sin problema, pero Surefire no lo
   ejecuta (su nombre no coincide con los patrones `*Test`/`Test*`).
 - **Vistas SQL y migraciones Flyway**: el esquema H2 replica `feriado` y las
   tablas de los DAO, pero no ejecuta las migraciones MariaDB ni valida las
   vistas de reporte.
+- **MariaDB real y Testcontainers**: el perfil `integration` y la matriz de CI
+  siguen preparados, pero la suite de UI y esquema usa H2; el comportamiento
+  exacto de MariaDB se valida en el job de integración.
 
 ## Discrepancias encontradas en la lógica
 

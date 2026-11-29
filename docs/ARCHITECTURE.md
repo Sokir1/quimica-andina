@@ -48,7 +48,7 @@ flowchart TB
 
 | Capa | Paquete | Componentes |
 | --- | --- | --- |
-| Presentación | `ui` | `VentanaLogin`, `VentanaAdmin`, `VentanaTrabajador`, `Estilo`, `BotonColor`, `Principal`. |
+| Presentación | `ui` | `VentanaLogin`, `VentanaAdmin`, `VentanaTrabajador`, `VistaLogin`, `VistaAdmin`, `VistaTrabajador`, `TareasUI`, `Estilo`, `BotonColor`, `Principal`. |
 | Servicio | `servicio` | `ServicioAsistencia` (V1–V6), `ServicioUsuarios`, `ExcepcionNegocio`. |
 | Persistencia | `dao` | Interfaces DAO, implementaciones `*DaoJdbc`, `Conexion`, `ResultadoTabla`. |
 | Dominio | `modelo` | `Area`, `Empleado`, `Turno`, `Feriado`, `RegistroAsistencia`. |
@@ -286,7 +286,7 @@ sequenceDiagram
     UI->>UI: llenar JTable y contador
 ```
 
-Pestañas: Gestión de Usuarios, Reporte de Atrasos, Salidas Anticipadas, Inasistencias, Resumen por Trabajador y Turnos. Las cinco últimas son de solo lectura. La consulta corre en el hilo de eventos de Swing: con una base remota lenta, la ventana se congela.
+Pestañas: Gestión de Usuarios, Reporte de Atrasos, Salidas Anticipadas, Inasistencias, Resumen por Trabajador y Turnos. Las cinco últimas son de solo lectura. Las consultas de la ventana se ejecutan con `TareasUI` (un envoltorio de `SwingWorker`): el trabajo JDBC corre fuera del hilo de eventos y la tabla se llena cuando el resultado vuelve al EDT, con cursor de espera y controles deshabilitados mientras tanto.
 
 ### 5.5 Validaciones
 
@@ -319,18 +319,18 @@ La salida anterior o igual a la entrada también bloquea, aunque no tenga un có
 | 2 | **Reportes limitados** | Inasistencias ignora fecha de contratación y feriados; el resumen cuenta como “salida sin marcar” a empleados sin registros por el `LEFT JOIN`; el porcentaje usa todos los días con algún registro. | Calendario laboral, fecha de contratación y días hábiles por período; revisar la semántica del resumen. |
 | 3 | **DAO desde la UI** | `consultaTabla(String)` acepta SQL libre; hoy solo recibe constantes. | Servicio de reportes con métodos tipados. |
 | 4 | **Conexiones por operación** | No hay unidad de trabajo para varias escrituras. | Pool y transacciones explícitas cuando existan operaciones compuestas. |
-| 5 | **JDBC en el hilo de eventos** | Login y consultas bloquean la interfaz. | `SwingWorker` y botones deshabilitados durante la operación. |
+| 5 | **JDBC en el hilo de eventos** | Login y consultas bloqueaban la interfaz. | **Resuelta en v3:** `TareasUI` ejecuta login, marcaciones, catálogos, empleados y reportes fuera del EDT, con cursor de espera, botones deshabilitados y manejo uniforme de errores. |
 | 6 | **Sin auditoría** | No se sabe quién creó, modificó o desactivó un empleado, ni quién corrigió una marca. | Columnas de auditoría y tabla de eventos administrativos. |
 | 7 | **Contraseñas y sesión** | Clave mínima de 6; sin bloqueo por intentos, autoservicio ni expiración. | Política más estricta, bloqueo temporal y recuperación administrada. |
 | 8 | **Calendario parcial** | Los feriados ya se validan (V5), pero faltan permisos, vacaciones, turnos nocturnos y horas extra. | Ampliar el calendario con ausencias justificadas y reglas para jornadas nocturnas. |
-| 9 | **Snapshot generado a mano** | Las migraciones versionadas ya son la fuente de verdad, pero `database/schema-demo.sql` se regenera concatenando archivos y no hay una tarea de CI que detecte si quedó desactualizado. | Script de regeneración y verificación de hashes en CI; ver [BASE-DE-DATOS.md](BASE-DE-DATOS.md#8-política-de-cambios-de-esquema). |
+| 9 | **Snapshot generado a mano** | Las migraciones versionadas ya son la fuente de verdad, pero `database/schema-demo.sql` se regenera concatenando archivos. | **Resuelta en v3:** `SchemaMigrationsTest` verifica versiones consecutivas, copias idénticas en recursos, concatenación exacta del snapshot y validez del esquema H2; se ejecuta en `mvn test` y en CI. |
 | 10 | **Código y comentarios heredados** | `PruebaHumo` es manual; `EmpleadoDao.autenticar` y comentarios describen el SHA-256 anterior; la clave de `Empleado` se documenta como SHA-256 aunque el flujo real es PBKDF2. | Retirar código muerto y actualizar comentarios al consolidar JUnit. |
-| 11 | **Cobertura de UI e integración** | No hay pruebas de Swing; H2 no garantiza el comportamiento exacto de MariaDB. | Pruebas de componentes y Testcontainers contra MariaDB real. |
+| 11 | **Cobertura de UI e integración** | No había pruebas de Swing; H2 no garantiza el comportamiento exacto de MariaDB. | **Mitigada en v3:** pruebas de componentes en modo headless (`TareasUI`, `VistaLogin`, `VistaTrabajador`, `VistaAdmin`, `BadgeEstado`, `ExportadorCsv`, `PanelMensaje`) y validación del esquema H2; la integración con MariaDB real/Testcontainers sigue pendiente. |
 | 12 | **Nomenclatura** | Tablas singulares en español frente a “usuarios”, “áreas” y “registros” del caso. | Documentar el mapeo; renombrar solo con migración. |
 | 13 | ~~**Estado activo no persistido al modificar**~~ **Resuelto** | `EmpleadoDaoJdbc.modificar` ya incluye `activo` en el `UPDATE` y `ServicioUsuarios` expone activar y desactivar. | Implementado; la prueba H2 verifica desactivación y reactivación. |
 | 14 | ~~**URL por defecto heredada**~~ **Resuelto** | `Conexion.URL` usa `jdbc:mariadb://localhost:3306/sistema_asistencia` por defecto. | Implementado; el esquema y el driver MariaDB quedan alineados. |
 
-**Corto plazo:** semántica de inasistencias y porcentaje, reportes fuera de la UI y JDBC fuera del hilo de eventos.
+**Corto plazo:** semántica de inasistencias y porcentaje, reportes fuera de la UI y cobertura de integración con MariaDB real.
 
 **Mediano plazo:** auditoría, política de contraseñas, ausencias y turnos nocturnos, pool y transacciones, integración real en CI.
 
