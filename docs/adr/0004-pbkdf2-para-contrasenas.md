@@ -44,7 +44,7 @@ La política de longitud mínima (6 caracteres) se valida en `ServicioUsuarios` 
 
 ### Negativas y riesgos
 
-- Un login con 600.000 iteraciones consume tiempo de CPU; se ejecuta en el hilo de eventos de Swing y puede percibirse como una demora.
+- Un login con 600.000 iteraciones consume tiempo de CPU; desde v3 se ejecuta fuera del EDT con `TareasUI`, por lo que la ventana muestra progreso en lugar de congelarse.
 - No hay *pepper* ni clave maestra separada de la base.
 - Un hash SHA-256 permanece en la base hasta que la persona inicie sesión; si nunca lo hace, no se migra.
 - La política mínima de 6 caracteres es débil para un sistema real.

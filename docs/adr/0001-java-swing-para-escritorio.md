@@ -37,8 +37,8 @@ Swing permite reutilizar el mismo lenguaje y el mismo proceso que el resto del s
 
 - La interfaz no es accesible desde un navegador ni desde un dispositivo móvil.
 - Swing no tiene un sistema de componentes tan productivo como un framework web moderno; el código de las ventanas mezcla construcción de UI con llamadas a servicios.
-- Las pruebas automatizadas de UI son costosas; la cobertura se concentra en servicios y DAO.
-- La ejecución de JDBC en el hilo de eventos puede congelar la ventana con una base remota lenta.
+- Las pruebas automatizadas de UI siguen siendo costosas; en v3 se agregó una suite headless de paneles y componentes, pero las ventanas completas se validan con capturas.
+- **Mitigado en v3:** `TareasUI` ejecuta login, marcaciones y consultas fuera del hilo de eventos con cursor de espera y controles deshabilitados.
 - La apariencia depende del Look and Feel y del sistema operativo.
 
 ## Alternativas descartadas

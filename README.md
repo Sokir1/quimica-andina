@@ -160,10 +160,10 @@ Son credenciales ficticias para la base demo. No deben reutilizarse en una insta
 
 ## Cómo se prueba
 
-Las pruebas unitarias no necesitan base de datos: los servicios se prueban con dobles de los DAO y las contraseñas se prueban sin infraestructura.
+Las pruebas unitarias no necesitan base de datos: los servicios se prueban con dobles de los DAO y las contraseñas se prueban sin infraestructura. Los paneles Swing se prueban en modo headless (`-Djava.awt.headless=true`), sin abrir ventanas reales.
 
 ```powershell
-# Ciclo corto: solo pruebas unitarias
+# Ciclo corto: pruebas unitarias y de componentes headless
 .\mvnw.cmd test
 
 # Verificación completa: pruebas, empaquetado, cobertura y análisis estático
@@ -180,7 +180,7 @@ Las pruebas de integración están etiquetadas con `integration` y se excluyen p
 
 El perfil `integration` quita esa exclusión. Las pruebas de DAO usan H2 en modo MySQL; las que usan Testcontainers necesitan Docker en ejecución.
 
-La interfaz Swing no tiene pruebas automatizadas de UI; se verifica manualmente con la guía de usuario.
+Las pruebas de componentes cubren los paneles, los badges, el exportador CSV y el panel de mensajes; las ventanas completas se validan con las capturas headless de `Capturas`. El detalle está en [docs/PRUEBAS.md](docs/PRUEBAS.md).
 
 ## Estructura del proyecto
 
@@ -193,7 +193,7 @@ La interfaz Swing no tiene pruebas automatizadas de UI; se verifica manualmente 
 | `src/main/java/.../servicio/` | `ServicioAsistencia` (reglas V1–V6), `ServicioUsuarios` y `ExcepcionNegocio`. |
 | `src/main/java/.../ui/` | Ventanas Swing de login, administración y trabajador, más estilos. |
 | `src/main/java/.../util/` | `PasswordUtil` (PBKDF2), `HashUtil` (SHA-256 heredado) y `PruebaHumo`. |
-| `src/test/java/` | Pruebas JUnit 5 de servicios, contraseñas y DAO. |
+| `src/test/java/` | Pruebas JUnit 5 de servicios, contraseñas, DAO, componentes Swing headless y migraciones. |
 | `database/schema-demo.sql` | Esquema, vistas y datos ficticios de demostración. |
 | `database/migrations/` | Migraciones versionadas V1..V4; fuente de verdad del esquema. |
 | `docs/` | Arquitectura, ADRs, guía de usuario y operación de la base. |
