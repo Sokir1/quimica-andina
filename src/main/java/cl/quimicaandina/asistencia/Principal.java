@@ -1,19 +1,26 @@
 package cl.quimicaandina.asistencia;
 
 import cl.quimicaandina.asistencia.db.Migrador;
+import cl.quimicaandina.asistencia.ui.Dialogos;
+import cl.quimicaandina.asistencia.ui.Tema;
+import cl.quimicaandina.asistencia.ui.Textos;
 import cl.quimicaandina.asistencia.ui.VentanaLogin;
+import java.awt.GraphicsEnvironment;
 import javax.swing.JOptionPane;
 import javax.swing.SwingUtilities;
-import javax.swing.UIManager;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
-/** Punto de entrada de la aplicacion: migra la base y abre la ventana de login. */
+/** Punto de entrada de la aplicación: migra la base y abre la ventana de login. */
 public class Principal {
 
+    private static final Logger LOG = LoggerFactory.getLogger(Principal.class);
+
     /**
-     * Arranque de la aplicacion.
+     * Arranque de la aplicación.
      *
      * <p>Antes de mostrar la interfaz se aplican las migraciones versionadas
-     * (Flyway). Es idempotente: si la base ya esta al dia no hace nada. Se puede
+     * (Flyway). Es idempotente: si la base ya está al día no hace nada. Se puede
      * saltar con {@code -Dmigrar=false} o {@code SKIP_MIGRATIONS=true} cuando la
      * base la administra otra persona.</p>
      */
@@ -21,11 +28,8 @@ public class Principal {
         if (debeMigrar() && !migrarBase()) {
             return;
         }
-        try {
-            UIManager.setLookAndFeel("javax.swing.plaf.nimbus.NimbusLookAndFeel");
-        } catch (Exception ignorada) {
-            // Si Nimbus no esta disponible se usa el LookAndFeel por defecto
-        }
+        Tema.inicializar();
+        instalarManejadorExcepciones();
         SwingUtilities.invokeLater(() -> new VentanaLogin().setVisible(true));
     }
 
@@ -37,7 +41,7 @@ public class Principal {
         return !"true".equalsIgnoreCase(System.getenv().getOrDefault("SKIP_MIGRATIONS", "false"));
     }
 
-    /** @return true si la aplicacion puede continuar; false si hay que detenerse. */
+    /** @return true si la aplicación puede continuar; false si hay que detenerse. */
     private static boolean migrarBase() {
         try {
             int aplicadas = Migrador.migrar();
@@ -55,5 +59,22 @@ public class Principal {
                     "Quimica Andina", JOptionPane.ERROR_MESSAGE);
             return false;
         }
+    }
+
+    /**
+     * Evita que una excepción no controlada termine en una traza cruda en la
+     * consola: se registra con SLF4J y se muestra un diálogo amable.
+     */
+    private static void instalarManejadorExcepciones() {
+        Thread.setDefaultUncaughtExceptionHandler((hilo, error) -> {
+            LOG.error("Excepción no controlada en el hilo '{}'.", hilo.getName(), error);
+            if (GraphicsEnvironment.isHeadless()) {
+                return;
+            }
+            SwingUtilities.invokeLater(() -> Dialogos.mensaje(null,
+                    Textos.t("error.inesperado.titulo"),
+                    Textos.t("error.inesperado.mensaje"),
+                    JOptionPane.ERROR_MESSAGE));
+        });
     }
 }
