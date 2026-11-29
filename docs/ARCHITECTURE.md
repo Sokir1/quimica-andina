@@ -332,7 +332,7 @@ La salida anterior o igual a la entrada también bloquea, aunque no tenga un có
 - [ADR 0004 · PBKDF2 para contraseñas](adr/0004-pbkdf2-para-contrasenas.md): sal e iteraciones, con migración desde SHA-256.
 - [ADR 0005 · Pruebas con JUnit 5](adr/0005-pruebas-con-junit.md): suite automatizada con Mockito, AssertJ y perfil de integración.
 - [ADR 0006 · Clasificar la asistencia según el turno y rechazar feriados](adr/0006-reglas-por-turno-y-calendario-feriados.md): V5/V6 usan `turno.hora_entrada` y `turno.hora_salida`; la tabla `feriado` de V5 bloquea marcaciones en el calendario.
-- [ADR 0007 · Reportes tipados y auditoría administrativa](adr/0007-servicio-reportes-tipado-y-auditoria.md): reemplaza el SQL libre de la UI por un servicio de reportes y registra las operaciones administrativas; aceptado y planificado en la hoja de ruta.
+- [ADR 0007 · Reportes tipados y auditoría administrativa](adr/0007-servicio-reportes-tipado-y-auditoria.md): reemplaza el SQL libre de la UI por un servicio de reportes y registra las operaciones administrativas; implementado con `ServicioReportes`, `ServicioAuditoria` y la migración V6.
 - [ADR 0008 · JDBC fuera del hilo de eventos de Swing](adr/0008-swingworker-fuera-del-edt.md): `TareasUI` ejecuta login, marcaciones, catálogos y reportes con `SwingWorker`, sin bloquear el EDT.
 - [ADR 0009 · Pruebas rápidas y MariaDB real con Testcontainers](adr/0009-pruebas-integracion-mariadb-testcontainers.md): H2 para el ciclo rápido y `MariaDbAsistenciaIT` contra MariaDB 11.4 en CI.
 
@@ -354,6 +354,12 @@ La salida anterior o igual a la entrada también bloquea, aunque no tenga un có
 | 12 | **Nomenclatura** | Tablas singulares en español frente a “usuarios”, “áreas” y “registros” del caso. | Documentar el mapeo; renombrar solo con migración. |
 | 13 | ~~**Estado activo no persistido al modificar**~~ **Resuelto** | `EmpleadoDaoJdbc.modificar` ya incluye `activo` en el `UPDATE` y `ServicioUsuarios` expone activar y desactivar. | Implementado; la prueba H2 verifica desactivación y reactivación. |
 | 14 | ~~**URL por defecto heredada**~~ **Resuelto** | `Conexion.URL` usa `jdbc:mariadb://localhost:3306/sistema_asistencia` por defecto. | Implementado; el esquema y el driver MariaDB quedan alineados. |
+
+**Verificación actual (Wave 2):** `.\mvnw.cmd -B clean verify` ejecuta **145 pruebas**
+del ciclo corto (unitarias, H2 y UI headless) y empaqueta el fat jar con JaCoCo y
+SpotBugs. `.\mvnw.cmd -B test -Pintegration "-Dtest=!MariaDbAsistenciaIT"` suma 21
+pruebas de DAO contra H2 para un total de **166 pruebas**. `MariaDbAsistenciaIT` agrega
+8 pruebas separadas con Testcontainers contra MariaDB 11.4 real.
 
 **Corto plazo:** semántica de inasistencias y porcentaje, auditoría de correcciones de marcas y cambios de catálogos.
 

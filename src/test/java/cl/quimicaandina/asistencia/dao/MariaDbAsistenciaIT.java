@@ -37,7 +37,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
  * Pruebas de integración reales contra MariaDB 11.4 levantado por Testcontainers.
  *
  * <p>A diferencia de {@code RegistroDaoJdbcTest}, que usa H2 en modo MySQL,
- * esta clase aplica las migraciones Flyway V1..V5 sobre un servidor MariaDB
+ * esta clase aplica las migraciones Flyway V1..V6 sobre un servidor MariaDB
  * 11.4 auténtico y ejercita los DAO y servicios JDBC sin dobles: cada conexión
  * sale de {@link Conexion} y llega al contenedor. Así se validan las decisiones
  * específicas del motor (ENUM, CHECK, UNIQUE, vistas y TIME).</p>
@@ -120,26 +120,27 @@ class MariaDbAsistenciaIT {
     // ------------------------------------------------------------------
 
     @Test
-    @DisplayName("Flyway aplica V1..V5 sobre MariaDB 11.4 y siembra los datos demo")
-    void flyway_aplica_v1_a_v5_y_siembra_los_datos_demo() throws SQLException {
+    @DisplayName("Flyway aplica V1..V6 sobre MariaDB 11.4 y siembra los datos demo")
+    void flyway_aplica_v1_a_v6_y_siembra_los_datos_demo() throws SQLException {
         assertThat(MARIADB.isRunning()).isTrue();
         assertThat(Conexion.URL).isEqualTo(MARIADB.getJdbcUrl());
         assertThat(Conexion.USUARIO).isEqualTo("asistencia");
 
-        assertThat(migracionesAplicadas).isEqualTo(5);
-        assertThat(versionesAplicadas()).containsExactly("1", "2", "3", "4", "5");
+        assertThat(migracionesAplicadas).isEqualTo(6);
+        assertThat(versionesAplicadas()).containsExactly("1", "2", "3", "4", "5", "6");
         assertThat(contar("SELECT COUNT(*) FROM flyway_schema_history WHERE success = 1"))
-                .isEqualTo(5);
+                .isEqualTo(6);
 
         // Una segunda ejecución es idempotente y no duplica el historial.
         MigrateResult repetida = flyway().migrate();
         assertThat(repetida.migrationsExecuted).isZero();
-        assertThat(versionesAplicadas()).hasSize(5);
+        assertThat(versionesAplicadas()).hasSize(6);
 
         assertThat(contar("SELECT COUNT(*) FROM area")).isEqualTo(3);
         assertThat(contar("SELECT COUNT(*) FROM turno")).isEqualTo(4);
         assertThat(contar("SELECT COUNT(*) FROM empleado")).isEqualTo(25);
         assertThat(contar("SELECT COUNT(*) FROM feriado")).isEqualTo(16);
+        assertThat(contar("SELECT COUNT(*) FROM auditoria_evento")).isZero();
         assertThat(contar("SELECT COUNT(*) FROM information_schema.views "
                 + "WHERE table_schema = DATABASE()")).isEqualTo(3);
         assertThat(contar("SELECT COUNT(*) FROM information_schema.table_constraints "

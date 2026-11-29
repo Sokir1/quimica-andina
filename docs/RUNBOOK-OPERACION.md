@@ -872,7 +872,7 @@ Procedimiento preferido, desde la aplicación:
 
 1. Ingresá como administrador.
 2. Abrí **Gestión de Usuarios**, seleccioná la persona y **Editar**.
-3. Escribí una clave nueva (mínimo 6 caracteres por la validación actual;
+3. Escribí una clave nueva (mínimo 8 caracteres por la validación actual;
    recomendado 12 o más), confirmala y guardá.
 4. Verificá que aparezca el mensaje de éxito y que la persona pueda iniciar
    sesión. No leas, muestres ni envíes el hash.
@@ -980,13 +980,15 @@ límite, no de clave; sección 8.
 ### 10.7 Prevención
 
 - Usá cuentas individuales; no compartas `admin@example.com` ni claves demo.
-- Exigí claves largas y únicas; el mínimo actual de 6 es débil.
+- Exigí claves largas y únicas; el mínimo actual es de 8 caracteres.
 - Restringí el acceso a MariaDB y a los respaldos; la aplicación usa un solo
   usuario JDBC con permisos amplios sobre la base.
 - Revisá periódicamente las cuentas activas y las que deberían estar inactivas.
-- Monitoreá `auditoria_evento` y los logs; no hay bloqueo automático por intentos.
-- Si se incorpora bloqueo por intentos en el futuro, definí primero el proceso de
-  desbloqueo y autoservicio; un bloqueo sin soporte deja gente sin trabajar.
+- Monitoreá `auditoria_evento` y los logs; la aplicación bloquea el correo quince
+  minutos después de cinco intentos fallidos y registra cada intento.
+- Recordá que el bloqueo vive en memoria del proceso: reiniciar la aplicación lo
+  libera, y no hay desbloqueo administrativo separado. Si se agrega un almacén
+  compartido, definí primero el proceso de desbloqueo y autoservicio.
 
 ## 11. Procedimientos de emergencia
 

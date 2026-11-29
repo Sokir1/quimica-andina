@@ -9,7 +9,7 @@ still wrong.
 
 - Repository: [Química Andina](../README.en.md) · Spanish README: [README.md](../README.md)
 - Stack: Java 21, Swing + FlatLaf, JDBC, MariaDB 11, Flyway, Maven
-- Tests: 124 JUnit 5 cases (96 database-free including headless UI, 20 H2 integration, 8 MariaDB/Testcontainers)
+- Tests: 166 JUnit 5 cases (145 in the short cycle including H2 reports/schema and headless UI, 21 H2 DAO integration, 8 MariaDB/Testcontainers in a separate suite)
 
 ## 1. Problem and constraints
 
@@ -26,7 +26,7 @@ The constraints were:
    requirements.
 3. **Rules that can be tested without infrastructure.** The case rules should be
    exercised without opening a window or a connection.
-4. **A schema with a history.** Flyway migrations V1..V5 are the source of truth;
+4. **A schema with a history.** Flyway migrations V1..V6 are the source of truth;
    the demo snapshot is a convenience, not the definition.
 5. **No fabricated UI verification.** The screenshots in the README are generated from
    the real panels, headlessly, not captured by hand.
@@ -145,10 +145,10 @@ the UI translates into a friendly message; the service never imports Swing. The 
 implementations never validate business rules; they map rows to model objects and
 raise persistence errors.
 
-There is one conscious violation: `VentanaAdmin` calls
-`RegistroDao.consultaTabla(String)` directly for the five read-only report tabs,
-skipping the service. It is documented as debt rather than copied, because a report
-service with typed methods is the correct fix.
+The UI reaches reports through `ServicioReportes`, which exposes typed methods
+(`atrasos`, `salidasAnticipadas`, `inasistencias`, `resumen`, `registros`) and binds
+the optional dates with `PreparedStatement`. The earlier direct call from
+`VistaAdmin` to `RegistroDao.consultaTabla(String)` was removed, closing debt #3.
 
 ### 3.1 The testing payoff — and its limit
 
@@ -161,16 +161,15 @@ convincing:
   exception;
 - `verify(dao, never())` proves that a rejected rule performed no write.
 
-`ServicioUsuarios` is the counter-example. It constructs `EmpleadoDaoJdbc`,
-`AreaDaoJdbc` and `TurnoDaoJdbc` as field initializers instead of accepting them, so
-`ServicioUsuariosTest` has to intercept construction with Mockito's
-`mockConstruction`. That works, but it is a smell: the service is doing dependency
-resolution, and the test is coupled to an implementation detail. Constructor
-injection should be extended there.
+`ServicioUsuarios` used to construct `EmpleadoDaoJdbc`, `AreaDaoJdbc` and
+`TurnoDaoJdbc` as field initializers, which forced `ServicioUsuariosTest` to
+intercept construction with `mockConstruction`. It now accepts the DAOs,
+`ServicioAuditoria` and an injectable `Clock` by constructor, so the login lockout and
+audit assertions use plain mocks and a mutable test clock.
 
 ## 4. Schema history with Flyway
 
-The schema is versioned in `database/migrations/V1..V5`:
+The schema is versioned in `database/migrations/V1..V6`:
 
 | Version | Contents                                                                                                    |
 | ------- | ----------------------------------------------------------------------------------------------------------- |
@@ -178,6 +177,8 @@ The schema is versioned in `database/migrations/V1..V5`:
 | V2      | Widens `empleado.clave` to `VARCHAR(255)` so PBKDF2 hashes fit                                              |
 | V3      | Unique key on `(id_empleado, fecha)`, report indexes, foreign keys and `CHECK` constraints                  |
 | V4      | Fictional demo data: 3 areas, 4 shifts and 25 employees, all seeded with the legacy SHA-256 password format |
+| V5      | `feriado` holiday calendar and 16 fictional 2026 holidays                                                   |
+| V6      | `auditoria_evento`, the append-only login and employee-management audit trail                               |
 
 Flyway reads `classpath:db/migration`. `scripts/migrate.ps1` synchronizes
 `database/migrations` into `src/main/resources/db/migration` before packaging, so the
@@ -198,10 +199,10 @@ migrations and is not read by Flyway.
 
 ### 4.1 Verification at three levels
 
-1. **Migrations themselves** — `MariaDbAsistenciaIT` applies Flyway V1..V5 to a real
+1. **Migrations themselves** — `MariaDbAsistenciaIT` applies Flyway V1..V6 to a real
    MariaDB 11.4 container and verifies the applied versions, the demo rows, the three
-   report views and the foreign keys. The documented `scripts/migrate.ps1` flow covers
-   local installations.
+   report views, the holiday calendar, the audit table and the foreign keys. The
+   documented `scripts/migrate.ps1` flow covers local installations.
 2. **DAO mapping** — the H2 DAO suites (`RegistroDaoJdbcTest`, `EmpleadoDaoJdbcTest`,
    `FeriadoDaoJdbcTest`, `TurnoDaoJdbcTest`) create an equivalent schema in MySQL mode
    and exercise real JDBC types (`LocalDate`, `LocalTime`, `NULL` clock-out) without a
@@ -304,21 +305,26 @@ and keyboard/focus order are still verified manually with the user guide.
 
 ## 7. Test strategy and CI
 
-The suite is 124 JUnit 5 cases:
+The suite is 166 JUnit 5 cases in the Maven build:
 
 | Class                            | Type                               | Cases | What it proves                                                             |
 | -------------------------------- | ---------------------------------- | ----: | -------------------------------------------------------------------------- |
 | `ServicioAsistenciaTest`         | Unit, Mockito                      |    19 | V1–V6, boundary times, happy paths, null moment, delegation                |
 | `ServicioAsistenciaTurnosTest`   | Unit, Mockito                      |    26 | V5/V6 per shift, fallback thresholds, holidays and weekend rules           |
-| `ServicioUsuariosTest`           | Unit, Mockito                      |    16 | Creation, duplicates, login by role, legacy-hash migration, logical delete |
+| `ServicioUsuariosTest`           | Unit, Mockito + `Clock`            |    22 | Creation, duplicates, generic login, lockout, policy, legacy-hash migration, logical delete, audit |
+| `ServicioAuditoriaTest`          | Unit, Mockito                      |     6 | Login and employee events, column truncation and best-effort auditing      |
+| `ServicioReportesTest`           | Unit, Mockito                      |    11 | Typed report SQL, optional filters, parameter binding and row mapping      |
+| `ServicioReportesH2Test`         | H2, short cycle                    |     7 | Corrected `LEFT JOIN`, missing clock-outs, absences and date filters       |
 | `PasswordUtilTest`               | Unit, no mocks                     |     7 | PBKDF2 salts, verification, malformed hashes, SHA-256 compatibility        |
+| `PasswordSecurityTest`           | Unit, no mocks                     |    12 | PBKDF2 contract, salt randomness, iteration bounds and legacy migration    |
 | UI component suites              | Headless Swing                     |    21 | Login, worker, admin, badges, message banner, CSV and `SwingWorker`        |
 | `SchemaMigrationsTest`           | Unit, H2 + files                   |     7 | Consecutive versions, synced copies, exact snapshot and H2 constraints     |
-| H2 DAO suites                    | Integration, `@Tag("integration")` |    20 | JDBC mapping for employees, holidays, shifts and attendance records        |
-| `MariaDbAsistenciaIT`            | Testcontainers, MariaDB 11.4       |     8 | Flyway V1..V5, real DAO SQL, PBKDF2 migration, UNIQUE/FK/CHECK             |
+| `ArchitectureRulesTest`          | Unit, source scan                  |     7 | Layer dependency rules and no console output in service/DAO                |
+| H2 DAO suites                    | Integration, `@Tag("integration")` |    21 | JDBC mapping for employees, holidays, shifts and attendance records        |
+| `MariaDbAsistenciaIT`            | Testcontainers, MariaDB 11.4       |     8 | Flyway V1..V6, real DAO SQL, PBKDF2 migration, UNIQUE/FK/CHECK             |
 
-`./mvnw test` runs 96 unit and headless component tests. `./mvnw test -Pintegration`
-adds the 20 H2 DAO tests, for 116 cases. `MariaDbAsistenciaIT` is executed
+`./mvnw test` runs 145 unit, H2 and headless component tests. `./mvnw test -Pintegration`
+adds the 21 H2 DAO tests, for 166 cases. `MariaDbAsistenciaIT` is executed
 explicitly against Docker in its own CI job, so the regular integration profile does
 not require a container runtime. The DAO tests set `db.url`, `db.user` and
 `db.password` before `Conexion` is loaded, so the real DAO connects to H2 without
@@ -343,10 +349,10 @@ about full-window layout, keyboard navigation and focus order.
 2. **Time must be injectable.** The `marcarEntrada(id, momento)` overload is the
    single most valuable design decision in the service. Without it, the boundary tests
    would depend on the wall clock and would be either flaky or impossible.
-3. **Dependency injection is test design.** `ServicioAsistencia` takes its DAO and is
-   pleasant to test; `ServicioUsuarios` constructs its DAOs and forced
-   `mockConstruction`. The difference is not academic — it changes how confidently the
-   suite can be extended.
+3. **Dependency injection is test design.** `ServicioAsistencia` and `ServicioUsuarios`
+   take their DAOs, which keeps the services pleasant to test; earlier, the user service
+   constructed its DAOs and forced `mockConstruction`. The difference is not academic —
+   it changes how confidently the suite can be extended.
 4. **One conditional `UPDATE` is a valid concurrency control for one row.** It avoids
    a transaction manager, but it does not generalize to multi-statement operations.
    A pool and explicit transactions are the next step when reports start writing.
@@ -366,26 +372,26 @@ about full-window layout, keyboard navigation and focus order.
 
 Ordered by risk and user impact:
 
-1. **Move report SQL out of `VentanaAdmin`** into a typed report service, then add an
-   audit trail for employee changes and manual mark corrections (ADR 0007).
-2. **Strengthen passwords and sessions**: lockout or throttling, a stronger minimum,
-   an administrative reset flow, and removal of the enumerating login messages.
+1. **Complete the audit trail** for manual mark corrections and catalogue changes,
+   building on `auditoria_evento` (V6) and `ServicioAuditoria`.
+2. **Finish password and session hardening**: administrative reset flow, session
+   expiry and MFA on top of the 8-character policy, generic login and 15-minute lockout.
 3. **Extend the calendar**: justified absences, vacations, night shifts and overtime,
    now that shifts and holidays are first-class data.
 4. **Refine absence reports**: date of hiring, working days per period and the
    semantics of the summary percentages.
 5. **Add Swing interaction tests** for focus order, keyboard mnemonics and validation
    messages, complementing the headless screenshots and component tests.
-6. **Regenerate and hash-check `database/schema-demo.sql` in CI** as an extra guard;
-   `SchemaMigrationsTest` already verifies the exact concatenation.
+6. **Extend `ArchitectureRulesTest` to presentation** and keep the schema snapshot
+   guard in CI; `SchemaMigrationsTest` already verifies the exact concatenation.
 
 ## 10. Reproducing the evidence
 
 ```bash
-# Unit and headless UI suite (96 cases, no database)
+# Unit, H2 and headless UI suite (145 cases)
 ./mvnw -B test
 
-# Unit + H2 integration (116 cases)
+# Unit + H2 DAO integration (166 cases)
 ./mvnw -B test -Pintegration
 
 # Real MariaDB 11.4 suite with Testcontainers (8 cases, needs Docker)
@@ -428,7 +434,7 @@ java -Djava.awt.headless=true \
 | Connection configuration                    | `src/main/java/cl/quimicaandina/asistencia/dao/Conexion.java`                    |
 | Flyway entry point                          | `src/main/java/cl/quimicaandina/asistencia/db/Migrador.java`                     |
 | Startup, migrations and global error dialog | `src/main/java/cl/quimicaandina/asistencia/Principal.java`                       |
-| Versioned schema                            | `database/migrations/V1..V5`                                                     |
+| Versioned schema                            | `database/migrations/V1..V6`                                                     |
 | Design tokens and accessibility helpers     | `src/main/java/cl/quimicaandina/asistencia/ui/Paleta.java`, `Estilo.java`        |
 | Theme persistence and FlatLaf               | `src/main/java/cl/quimicaandina/asistencia/ui/Tema.java`                         |
 | Headless screenshot generator               | `src/main/java/cl/quimicaandina/asistencia/ui/Capturas.java`                     |

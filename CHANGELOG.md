@@ -9,6 +9,10 @@ y el versionado sigue [Semantic Versioning](https://semver.org/lang/es/).
 
 ### Agregado
 
+- **Integración Wave 2 final:** se fusionan en una sola rama Stage 1 (reglas por
+  turno y feriados, UI asincrónica, Testcontainers, documentación en inglés y
+  ADR 0006–0009), la capa de reportes tipados con auditoría y el endurecimiento de
+  login, y las pruebas de arquitectura y seguridad PBKDF2.
 - **Integración Stage 1:** se fusionan las ramas de reglas por turno y feriados,
   UI asincrónica con pruebas headless, pruebas de integración con Testcontainers,
   documentación en inglés y ADR 0006–0009 sobre la base V3 consolidada.
@@ -17,7 +21,7 @@ y el versionado sigue [Semantic Versioning](https://semver.org/lang/es/).
   cuando el empleado no tiene turno.
 - Calendario de feriados: tabla `feriado` en la migración V5, modelo, DAO JDBC y
   rechazo explícito de marcaciones en fechas feriadas.
-- Suite `MariaDbAsistenciaIT` (8 pruebas) que aplica Flyway V1..V5 sobre
+- Suite `MariaDbAsistenciaIT` (8 pruebas) que aplica Flyway V1..V6 sobre
   **MariaDB 11.4 real** con Testcontainers y valida los DAO JDBC, la migración de
   contraseñas a PBKDF2, las vistas de reporte y las restricciones UNIQUE/FK/CHECK.
 - Job de integración `integration-mariadb` en GitHub Actions para ejecutar
@@ -79,14 +83,16 @@ y el versionado sigue [Semantic Versioning](https://semver.org/lang/es/).
   sin borrar filas.
 - `Conexion.URL` usa `jdbc:mariadb://...` por defecto, alineado con el driver y
   el esquema MariaDB del proyecto.
-- El esquema versionado sube a V5 (`database/migrations/V5__feriados.sql`) y el
-  snapshot `database/schema-demo.sql` se regenera con esa migración.
+- El esquema versionado sube a V6 (`V5__feriados.sql` y
+  `V6__auditoria_eventos.sql`) y el snapshot `database/schema-demo.sql` se
+  regenera con ambas migraciones.
 - `SchemaMigrationsTest` se alinea con el esquema H2 fusionado (`CREATE TABLE IF
-  NOT EXISTS` y restricciones nombradas) sin perder las comprobaciones de UNIQUE,
-  FK, CHECK y del snapshot.
+  NOT EXISTS`, vistas idempotentes y restricciones nombradas) sin perder las
+  comprobaciones de UNIQUE, FK, CHECK y del snapshot.
 - Los README, `docs/ARCHITECTURE.md` y `docs/PRUEBAS.md` reflejan el estado
-  integrado de Stage 1: 96 pruebas unitarias/headless, 116 con el perfil
-  `integration`, 8 de Testcontainers y enlaces a los ADR 0006–0009 y al runbook.
+  integrado de Wave 2: 145 pruebas en el ciclo corto (unitarias, H2 y UI
+  headless), 166 con el perfil `integration`, 8 de Testcontainers y enlaces a los
+  ADR 0006–0009 y al runbook.
 - El build pasa de `javac` manual a Maven Wrapper con Java 21, fat jar
   ejecutable, JaCoCo y SpotBugs.
 - La integración continua deja de compilar a mano y usa `./mvnw clean verify`
@@ -96,8 +102,10 @@ y el versionado sigue [Semantic Versioning](https://semver.org/lang/es/).
 - La interfaz ejecuta login, marcaciones, catálogos, empleados y reportes con
   `TareasUI` (`SwingWorker`) fuera del Event Dispatch Thread, con cursor de
   espera, controles deshabilitados y manejo uniforme de errores.
-- La documentación de arquitectura marca como resueltas las deudas #5 (JDBC en
-  el EDT) y #9 (snapshot manual), y como mitigada la #11 (cobertura de UI).
+- La documentación de arquitectura marca como resueltas las deudas #1 (turnos),
+  #3 (DAO desde la UI), #5 (JDBC en el EDT), #9 (snapshot manual), #10 (código
+  heredado) y #11 (cobertura de UI e integración), y como parcialmente resueltas
+  #6 (auditoría), #7 (contraseñas) y #8 (calendario).
 - La UI de reportes ya no arma SQL: `VistaAdmin` consume `ServicioReportes`.
 - Se retiraron `PruebaHumo` y `EmpleadoDao.autenticar`, y los comentarios de
   `Empleado`/`EmpleadoDao` describen PBKDF2 y la migración del SHA-256 heredado.

@@ -170,10 +170,10 @@ Son credenciales ficticias para la base demo. No deben reutilizarse en una insta
 
 ## Cómo se prueba
 
-Las pruebas unitarias no necesitan base de datos: los servicios se prueban con dobles de los DAO y las contraseñas se prueban sin infraestructura. Los paneles Swing se prueban en modo headless (`-Djava.awt.headless=true`), sin abrir ventanas reales.
+El ciclo corto no necesita MariaDB: los servicios se prueban con dobles de los DAO, los reportes y las migraciones usan H2 en memoria y las contraseñas se prueban sin infraestructura. Los paneles Swing se prueban en modo headless (`-Djava.awt.headless=true`), sin abrir ventanas reales.
 
 ```powershell
-# Ciclo corto: 96 pruebas unitarias y de componentes headless
+# Ciclo corto: 145 pruebas unitarias, H2 y de componentes headless
 .\mvnw.cmd test
 
 # Verificación completa: pruebas, empaquetado, cobertura y análisis estático
@@ -188,13 +188,13 @@ Las pruebas de integración están etiquetadas con `integration` y se excluyen p
 .\mvnw.cmd verify -Pintegration
 ```
 
-El perfil `integration` quita esa exclusión y suma las 20 pruebas de DAO y esquema contra H2 en modo MySQL, para un total de **116 pruebas**. La suite `MariaDbAsistenciaIT` (8 pruebas) valida Flyway V1..V5, los DAO JDBC, la migración de contraseñas a PBKDF2 y las restricciones reales contra **MariaDB 11.4** con Testcontainers; se ejecuta en el job de CI dedicado `integration-mariadb` y en local requiere Docker:
+El perfil `integration` quita esa exclusión y suma las 21 pruebas de DAO contra H2 en modo MySQL, para un total de **166 pruebas**. La suite `MariaDbAsistenciaIT` (8 pruebas) valida Flyway V1..V6, los DAO JDBC, la migración de contraseñas a PBKDF2 y las restricciones reales contra **MariaDB 11.4** con Testcontainers; se ejecuta en el job de CI dedicado `integration-mariadb` y en local requiere Docker:
 
 ```powershell
 .\mvnw.cmd verify -Pintegration -Dtest=MariaDbAsistenciaIT
 ```
 
-Las pruebas de componentes cubren los paneles, los badges, el exportador CSV y el panel de mensajes; las ventanas completas se validan con las capturas headless de `Capturas`. El detalle está en [docs/PRUEBAS.md](docs/PRUEBAS.md).
+Las pruebas de componentes cubren los paneles, los badges, el exportador CSV, el panel de mensajes y el contrato asincrónico de `TareasUI`; `ArchitectureRulesTest` fija las reglas de dependencia entre capas y `PasswordSecurityTest` el contrato PBKDF2. Las ventanas completas se validan con las capturas headless de `Capturas`. El detalle está en [docs/PRUEBAS.md](docs/PRUEBAS.md).
 
 ## Estructura del proyecto
 

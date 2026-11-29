@@ -19,10 +19,10 @@ requiere Docker.
 | --- | --- | ---: | --- |
 | `ServicioAsistenciaTest` | Unitaria (Mockito) | 19 | Reglas V1–V6, bordes de hora por defecto, camino feliz y parámetros inválidos |
 | `ServicioAsistenciaTurnosTest` | Unitaria (Mockito) | 26 | V5/V6 con turnos temprano, estándar y tarde; respaldos y feriados |
-| `ServicioUsuariosTest` | Unitaria (Mockito + `Clock`) | 21 | Alta, duplicados, login genérico, bloqueo, política de 8, roles, migración de hash, borrado lógico, reactivación y auditoría |
+| `ServicioUsuariosTest` | Unitaria (Mockito + `Clock`) | 22 | Alta, duplicados, login genérico, bloqueo, política de 8, roles, migración de hash, borrado lógico, reactivación y auditoría |
 | `ServicioAuditoriaTest` | Unitaria (Mockito) | 6 | Eventos de login y empleados, recorte de columnas y mejor esfuerzo |
 | `ServicioReportesTest` | Unitaria (Mockito) | 11 | SQL de reportes, filtros opcionales, parámetros, mapeo y rango inválido |
-| `ServicioReportesH2Test` | Integración H2 aislada | 7 | `LEFT JOIN` del resumen, salidas sin marcar, inasistencias y fechas |
+| `ServicioReportesH2Test` | H2 en el ciclo corto | 7 | `LEFT JOIN` del resumen, salidas sin marcar, inasistencias y fechas |
 | `PasswordUtilTest` | Unitaria (sin mocks) | 7 | PBKDF2 con sal, verificación, hash corrupto y compatibilidad SHA-256 |
 | `EmpleadoDaoJdbcTest` | Integración (`@Tag("integration")`) | 5 | `activo` persistido al modificar, reactivación y JOIN de listado |
 | `FeriadoDaoJdbcTest` | Integración (`@Tag("integration")`) | 3 | Búsqueda por fecha y listado del calendario V5 |
@@ -38,7 +38,7 @@ requiere Docker.
 | `PasswordSecurityTest` | Unitaria (sin mocks) | 12 | Contrato PBKDF2, sal e iteraciones, hashes heredados y formatos inválidos |
 | `RegistroDaoJdbcTest` | Integración (`@Tag("integration")`) | 10 | Mapeo JDBC real contra H2 en modo MySQL, incluida la consulta parametrizada |
 | `TurnoDaoJdbcTest` | Integración (`@Tag("integration")`) | 3 | Turno asignado al empleado mediante JOIN |
-| **Total** | | **157** | 124 en el ciclo corto + 23 con `-Pintegration` |
+| **Total** | | **166** | 145 en el ciclo corto + 21 con `-Pintegration` |
 
 Fuera de ese total, `MariaDbAsistenciaIT` suma 8 pruebas de integración real con
 Testcontainers y MariaDB 11.4 (Flyway V1..V6, DAO, vistas y restricciones). Se
@@ -227,10 +227,10 @@ inexistente devuelve `null` y que `listarTodos` respeta el orden.
 ## Cómo ejecutar
 
 ```powershell
-# Ciclo corto: pruebas unitarias y de componentes headless (124 tests)
+# Ciclo corto: pruebas unitarias, H2 y de componentes headless (145 tests)
 .\mvnw.cmd -B test
 
-# Todas las pruebas, incluidas las de integración H2 (157 tests)
+# Todas las pruebas, incluidas las 21 de integración H2 (166 tests)
 .\mvnw.cmd -B test -Pintegration
 
 # Una clase o un método concreto
@@ -241,11 +241,11 @@ inexistente devuelve `null` y que `listarTodos` respeta el orden.
 La salida esperada del ciclo corto termina así:
 
 ```text
-[INFO] Tests run: 124, Failures: 0, Errors: 0, Skipped: 0
+[INFO] Tests run: 145, Failures: 0, Errors: 0, Skipped: 0
 [INFO] BUILD SUCCESS
 ```
 
-Con `-Pintegration` el conteo sube a 157. `.\mvnw.cmd -B verify` agrega el
+Con `-Pintegration` el conteo sube a 166. `.\mvnw.cmd -B verify` agrega el
 informe de cobertura JaCoCo en `target/site/jacoco/index.html` y el análisis de
 SpotBugs.
 

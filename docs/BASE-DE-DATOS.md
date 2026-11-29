@@ -438,8 +438,8 @@ reseteá con `docker compose down -v` y usá `scripts/migrate.ps1`.
 ## 8. Política de cambios de esquema
 
 1. **Una migración nueva por cambio.** Si hay que agregar una tabla, columna,
-   índice, `CHECK` o dato, se crea `database/migrations/V5__descripcion_breve.sql`
-   (y la siguiente, `V6`, etc.). El nombre va en `snake_case`, sin espacios.
+   índice, `CHECK` o dato, se crea `database/migrations/V7__descripcion_breve.sql`
+   (y la siguiente, `V8`, etc.). El nombre va en `snake_case`, sin espacios.
 2. **Nunca editar una migración ya aplicada.** Flyway guarda el checksum en
    `flyway_schema_history`; si el archivo cambia, el migrador falla con
    `Migration checksum mismatch`. En desarrollo, la solución es `down -v` y
@@ -448,15 +448,15 @@ reseteá con `docker compose down -v` y usá `scripts/migrate.ps1`.
    MySQL 8 (por ejemplo, `CHECK` con funciones no soportadas o columnas
    `JSON` con operadores MySQL).
 4. **Orden y datos.** Las migraciones se aplican en orden lexicográfico de
-   versión. Los `INSERT` de demo solo van en `V4`; una migración nueva no debe
-   asumir datos que no existan en cualquier instalación.
+   versión. Los `INSERT` de demo van en `V4` y en `V5` (feriados); una migración
+   nueva no debe asumir datos que no existan en cualquier instalación.
 5. **Sincronizar la copia de recursos.** Después de crear o editar una migración
    en `database/migrations`, ejecutá `.\scripts\migrate.ps1` (o copiá el archivo a
    `src/main/resources/db/migration`) y commiteá ambas rutas. Verificá que los
    hashes coincidan:
 
    ```powershell
-   Get-FileHash database\migrations\V5__*.sql, src\main\resources\db\migration\V5__*.sql
+   Get-FileHash database\migrations\V6__*.sql, src\main\resources\db\migration\V6__*.sql
    ```
 
 6. **Regenerar el snapshot.** `database/schema-demo.sql` debe reflejar V1..Vn.
