@@ -7,15 +7,10 @@ y el versionado sigue [Semantic Versioning](https://semver.org/lang/es/).
 
 ## [Unreleased]
 
+## [3.0.0] - 2026-11-29
+
 ### Agregado
 
-- **Integración Wave 2 final:** se fusionan en una sola rama Stage 1 (reglas por
-  turno y feriados, UI asincrónica, Testcontainers, documentación en inglés y
-  ADR 0006–0009), la capa de reportes tipados con auditoría y el endurecimiento de
-  login, y las pruebas de arquitectura y seguridad PBKDF2.
-- **Integración Stage 1:** se fusionan las ramas de reglas por turno y feriados,
-  UI asincrónica con pruebas headless, pruebas de integración con Testcontainers,
-  documentación en inglés y ADR 0006–0009 sobre la base V3 consolidada.
 - Reglas V5 y V6 por turno: el atraso y la salida anticipada se calculan con
   `turno.hora_entrada` y `turno.hora_salida`, con respaldo 09:30:00/17:30:00
   cuando el empleado no tiene turno.

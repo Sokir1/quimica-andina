@@ -147,6 +147,8 @@ jobs:
 
       - name: Ejecutar la suite Testcontainers contra MariaDB real
         # El perfil `integration` del pom vacía `excludedGroups`, que es el
-        # mecanismo que expone el proyecto para incluir estas pruebas. -Dtest
-        # limita la ejecución a la suite de Testcontainers de esta tarea.
-        run: ./mvnw -B verify -Pintegration -Dtest=MariaDbAsistenciaIT
+        # mecanismo que expone el proyecto para incluir estas pruebas. Se apaga
+        # Surefire con -Dtest=NONE (y -DfailIfNoTests=false para que no falle) y
+        # se limita Failsafe con -Dit.test, de modo que MariaDbAsistenciaIT corre
+        # una sola vez, en la JVM aparte del ciclo verify.
+        run: ./mvnw -B -ntp verify -Pintegration -Dtest=NONE -DfailIfNoTests=false -Dit.test=MariaDbAsistenciaIT
