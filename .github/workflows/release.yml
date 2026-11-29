@@ -44,7 +44,13 @@ jobs:
         # adjunta con su nombre real: asistencia-<versión>-jar-with-dependencies.jar
         run: |
           JAR=$(ls target/asistencia-*-jar-with-dependencies.jar)
-          gh release create "${GITHUB_REF_NAME}" "$JAR" \
-            --title "Química Andina ${GITHUB_REF_NAME}" \
-            --generate-notes \
-            --verify-tag
+          # Idempotente: si la release ya existe (por ejemplo al re-ejecutar el
+          # job), se actualiza el artefacto en vez de fallar.
+          if gh release view "${GITHUB_REF_NAME}" >/dev/null 2>&1; then
+            gh release upload "${GITHUB_REF_NAME}" "$JAR" --clobber
+          else
+            gh release create "${GITHUB_REF_NAME}" "$JAR" \
+              --title "Química Andina ${GITHUB_REF_NAME}" \
+              --generate-notes \
+              --verify-tag
+          fi
