@@ -72,11 +72,27 @@ El detalle de capas, el modelo de datos, las secuencias y las decisiones está e
 - **JDK 21** o superior. El `pom.xml` fija `maven.compiler.release` en 21.
 - **MariaDB 11** (el esquema usa sintaxis compatible con MariaDB 10.4 o superior).
 - **PowerShell** en Windows para los comandos `.\mvnw.cmd`; en Linux o macOS se usa `./mvnw`.
-- **Docker** solo si se ejecutan las pruebas de integración que usan Testcontainers.
+- **Docker Desktop** para la base reproducible (MariaDB 11.4) y para las pruebas de integración con Testcontainers.
 
 No hace falta instalar Maven: el repositorio incluye Maven Wrapper.
 
 ### 1. Crear la base de datos
+
+#### Opción recomendada: Docker + migraciones versionadas
+
+```powershell
+Copy-Item .env.example .env
+docker compose up -d db
+.\scripts\migrate.ps1
+```
+
+MariaDB 11.4 queda en el puerto **3307** (para no chocar con una instalación
+local) y `scripts/migrate.ps1` aplica las migraciones de `database/migrations/`
+con Flyway, incluidos los datos demo. El detalle del esquema, las consultas de
+comprobación y el reset están en
+[docs/BASE-DE-DATOS.md](docs/BASE-DE-DATOS.md).
+
+#### Opción manual: importar el snapshot
 
 Importá `database/schema-demo.sql` en una instancia de MariaDB **sin una base `sistema_asistencia` previa**. El script crea la base, las tablas, las vistas y los datos de demostración; no elimina bases existentes.
 
@@ -104,7 +120,7 @@ La operación normal solo necesita `SELECT`, `INSERT` y `UPDATE`. Si la misma cu
 La aplicación lee `DB_URL`, `DB_USER` y `DB_PASSWORD` del entorno. `DB_PASSWORD` es obligatoria: si falta, el arranque de la conexión falla con un mensaje explícito.
 
 ```powershell
-$env:DB_URL = 'jdbc:mariadb://localhost:3306/sistema_asistencia'
+$env:DB_URL = 'jdbc:mariadb://localhost:3307/sistema_asistencia'
 $env:DB_USER = 'asistencia'
 $env:DB_PASSWORD = 'una-clave-local'
 ```
@@ -164,8 +180,8 @@ La interfaz Swing no tiene pruebas automatizadas de UI; se verifica manualmente 
 | `src/main/java/.../util/` | `PasswordUtil` (PBKDF2), `HashUtil` (SHA-256 heredado) y `PruebaHumo`. |
 | `src/test/java/` | Pruebas JUnit 5 de servicios, contraseñas y DAO. |
 | `database/schema-demo.sql` | Esquema, vistas y datos ficticios de demostración. |
-| `database/migrations/` | Migración de compatibilidad para bases históricas. |
-| `docs/` | Arquitectura, ADRs y guía de usuario. |
+| `database/migrations/` | Migraciones versionadas V1..V4; fuente de verdad del esquema. |
+| `docs/` | Arquitectura, ADRs, guía de usuario y operación de la base. |
 | `scripts/` | Atajos de PowerShell para build, pruebas y ejecución. |
 | `.github/workflows/ci.yml` | Integración continua en GitHub Actions. |
 
@@ -192,5 +208,6 @@ Las decisiones de arquitectura están registradas como ADR:
 ## Documentación
 
 - [Arquitectura, modelo de datos y secuencias](docs/ARCHITECTURE.md)
+- [Base de datos: Docker, migraciones y diccionario](docs/BASE-DE-DATOS.md)
 - [Guía de usuario](docs/GUIA-USUARIO.md)
 - [Cómo contribuir](CONTRIBUTING.md)
