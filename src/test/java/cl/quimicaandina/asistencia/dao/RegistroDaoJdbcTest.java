@@ -6,15 +6,11 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import cl.quimicaandina.asistencia.modelo.RegistroAsistencia;
 import cl.quimicaandina.asistencia.servicio.ExcepcionNegocio;
 import java.io.IOException;
-import java.io.InputStream;
-import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.time.LocalDate;
 import java.time.LocalTime;
-import java.util.UUID;
-import java.util.stream.Collectors;
 import org.h2.jdbcx.JdbcDataSource;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -38,29 +34,13 @@ class RegistroDaoJdbcTest {
     private static final LocalDate LUNES = LocalDate.of(2026, 10, 5);
     private static final LocalDate MARTES = LocalDate.of(2026, 10, 6);
 
-    private static final String URL_H2 = "jdbc:h2:mem:asistencia_" + UUID.randomUUID()
-            + ";MODE=MySQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1";
-
-    static {
-        // Se fijan antes de que Conexion se inicialice (sus constantes se leen
-        // al cargar la clase). H2 acepta usuario "sa" con clave vacia.
-        System.setProperty("db.url", URL_H2);
-        System.setProperty("db.user", "sa");
-        System.setProperty("db.password", "");
-    }
-
     private static JdbcDataSource fuente;
     private final RegistroDaoJdbc dao = new RegistroDaoJdbc();
 
     @BeforeAll
     static void crearEsquemaEnMemoria() throws IOException, SQLException {
-        fuente = new JdbcDataSource();
-        fuente.setURL(URL_H2);
-        fuente.setUser("sa");
-        fuente.setPassword("");
-        try (Connection conexion = fuente.getConnection()) {
-            ejecutarScript(conexion, "schema-h2.sql");
-        }
+        fuente = H2TestDb.fuente();
+        H2TestDb.inicializarEsquema();
     }
 
     @BeforeEach
@@ -77,7 +57,7 @@ class RegistroDaoJdbcTest {
     @Test
     @DisplayName("La conexion del DAO apunta a la base H2 de prueba")
     void conexion_apunta_a_la_base_h2() {
-        assertThat(Conexion.URL).isEqualTo(URL_H2);
+        assertThat(Conexion.URL).isEqualTo(H2TestDb.URL);
         assertThat(Conexion.USUARIO).isEqualTo("sa");
     }
 
@@ -185,27 +165,5 @@ class RegistroDaoJdbcTest {
         assertThat(dao.eliminarPorEmpleadoYFecha(1, LUNES)).isEqualTo(1);
         assertThat(dao.buscarPorEmpleadoYFecha(1, LUNES)).isNull();
         assertThat(dao.eliminarPorEmpleadoYFecha(1, LUNES)).isZero();
-    }
-
-    /** Ejecuta un script SQL del classpath ignorando lineas de comentario. */
-    private static void ejecutarScript(Connection conexion, String recurso)
-            throws IOException, SQLException {
-        String script;
-        try (InputStream entrada = RegistroDaoJdbcTest.class.getResourceAsStream("/" + recurso)) {
-            assertThat(entrada)
-                    .as("el recurso %s debe existir en src/test/resources", recurso)
-                    .isNotNull();
-            script = new String(entrada.readAllBytes(), StandardCharsets.UTF_8);
-        }
-        String sinComentarios = script.lines()
-                .filter(linea -> !linea.strip().startsWith("--"))
-                .collect(Collectors.joining("\n"));
-        try (Statement sentencia = conexion.createStatement()) {
-            for (String instruccion : sinComentarios.split(";")) {
-                if (!instruccion.isBlank()) {
-                    sentencia.execute(instruccion);
-                }
-            }
-        }
     }
 }

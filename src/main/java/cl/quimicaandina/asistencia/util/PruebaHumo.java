@@ -1,12 +1,15 @@
 package cl.quimicaandina.asistencia.util;
 
 import cl.quimicaandina.asistencia.dao.Conexion;
-import cl.quimicaandina.asistencia.dao.EmpleadoDao;
-import cl.quimicaandina.asistencia.dao.EmpleadoDaoJdbc;
+import cl.quimicaandina.asistencia.dao.FeriadoDao;
+import cl.quimicaandina.asistencia.dao.FeriadoDaoJdbc;
 import cl.quimicaandina.asistencia.dao.RegistroDao;
 import cl.quimicaandina.asistencia.dao.RegistroDaoJdbc;
+import cl.quimicaandina.asistencia.dao.TurnoDao;
+import cl.quimicaandina.asistencia.dao.TurnoDaoJdbc;
 import cl.quimicaandina.asistencia.modelo.Empleado;
 import cl.quimicaandina.asistencia.modelo.RegistroAsistencia;
+import cl.quimicaandina.asistencia.modelo.Turno;
 import cl.quimicaandina.asistencia.servicio.ExcepcionNegocio;
 import cl.quimicaandina.asistencia.servicio.ServicioAsistencia;
 import cl.quimicaandina.asistencia.servicio.ServicioUsuarios;
@@ -23,9 +26,10 @@ import java.time.LocalTime;
  * Q2 - Prueba de humo sin interfaz grafica. Ejecuta 8 verificaciones contra la
  * base de datos real y deja la base como estaba (limpieza al final).
  *
- * Nota sobre el dia de prueba: la regla V4 prohibe marcar sabado y domingo,
- * por lo que si hoy es fin de semana (o el empleado ya tiene registro) se usa
- * automaticamente el proximo dia habil sin registro para el empleado de prueba.
+ * Nota sobre el dia de prueba: la regla V4 prohibe marcar sabado y domingo y el
+ * calendario rechaza los feriados, por lo que si hoy no es habil (o el empleado
+ * ya tiene registro) se usa automaticamente el proximo dia habil sin registro y
+ * sin feriado para el empleado de prueba.
  */
 public class PruebaHumo {
 
@@ -47,8 +51,9 @@ public class PruebaHumo {
             // Se conserva la salida estandar por defecto
         }
 
-        EmpleadoDao empleadoDao = new EmpleadoDaoJdbc();
         RegistroDao registroDao = new RegistroDaoJdbc();
+        TurnoDao turnoDao = new TurnoDaoJdbc();
+        FeriadoDao feriadoDao = new FeriadoDaoJdbc();
         ServicioUsuarios servicioUsuarios = new ServicioUsuarios();
         ServicioAsistencia servicioAsistencia = new ServicioAsistencia();
 
@@ -92,15 +97,20 @@ public class PruebaHumo {
             registrar(false, "", "Excepcion en rechazo de clave: " + e.getMessage());
         }
 
-        // Preparacion: dia habil de prueba y limpieza previa --------------------
+        // Preparacion: turno del empleado, dia habil de prueba y limpieza previa
         LocalDate fechaPrueba = null;
+        Turno turnoPrueba = null;
         try {
-            fechaPrueba = calcularDiaDePrueba(registroDao);
+            turnoPrueba = turnoDao.buscarPorEmpleado(ID_EMPLEADO_PRUEBA);
+            fechaPrueba = calcularDiaDePrueba(registroDao, feriadoDao);
             String diaSemana = traducirDia(fechaPrueba.getDayOfWeek());
             System.out.println("Día de prueba seleccionado: " + fechaPrueba + " (" + diaSemana + ").");
+            System.out.println("Turno del empleado de prueba: "
+                    + (turnoPrueba == null ? "sin turno (se usan 09:30/17:30)" : turnoPrueba) + ".");
             System.out.println("Hoy es " + LocalDate.now()
-                    + "; la regla V4 prohibe marcar sábados y domingos, por lo que la prueba "
-                    + "usa el próximo día hábil sin registro del empleado.");
+                    + "; la regla V4 prohibe marcar sábados y domingos, y el calendario "
+                    + "descarta los feriados, por lo que la prueba usa el próximo día hábil "
+                    + "sin registro del empleado.");
             int residuos = registroDao.eliminarPorEmpleadoYFecha(ID_EMPLEADO_PRUEBA, fechaPrueba);
             if (residuos > 0) {
                 System.out.println("Nota: se elimino un registro residual previo del empleado "
@@ -112,6 +122,17 @@ public class PruebaHumo {
             System.out.println("No se pudo preparar el día de prueba: " + e.getMessage());
         }
 
+        LocalTime horaEntradaTurno = turnoPrueba != null && turnoPrueba.getHoraEntrada() != null
+                ? turnoPrueba.getHoraEntrada()
+                : ServicioAsistencia.HORA_LIMITE_ENTRADA;
+        LocalTime horaSalidaTurno = turnoPrueba != null && turnoPrueba.getHoraSalida() != null
+                ? turnoPrueba.getHoraSalida()
+                : ServicioAsistencia.HORA_LIMITE_SALIDA;
+        String estadoEntradaEsperado =
+                HORA_ENTRADA_PRUEBA.isAfter(horaEntradaTurno) ? "ATRASADA" : "PUNTUAL";
+        String estadoSalidaEsperado =
+                HORA_SALIDA_PRUEBA.isBefore(horaSalidaTurno) ? "ANTICIPADA" : "NORMAL";
+
         // (4) Marcar entrada funciona y el estado cuadra con V5 -----------------
         try {
             if (fechaPrueba == null) {
@@ -122,12 +143,13 @@ public class PruebaHumo {
                 RegistroAsistencia registro =
                         registroDao.buscarPorEmpleadoYFecha(ID_EMPLEADO_PRUEBA, fechaPrueba);
                 boolean ok = registro != null && registro.getHoraSalida() == null
-                        && "PUNTUAL".equals(registro.getEstadoEntrada())
-                        && !registro.getHoraEntrada().isAfter(ServicioAsistencia.HORA_LIMITE_ENTRADA);
+                        && estadoEntradaEsperado.equals(registro.getEstadoEntrada())
+                        && !registro.getHoraEntrada().isAfter(horaEntradaTurno);
                 registrar(ok,
-                        mensaje + " | V5 verificada: 09:05 no es posterior a "
-                                + ServicioAsistencia.HORA_LIMITE_ENTRADA + " -> PUNTUAL",
-                        "Estado esperado PUNTUAL; obtenido: "
+                        mensaje + " | V5 verificada: " + HORA_ENTRADA_PRUEBA
+                                + " frente a la entrada del turno " + horaEntradaTurno
+                                + " -> " + estadoEntradaEsperado,
+                        "Estado esperado " + estadoEntradaEsperado + "; obtenido: "
                                 + (registro == null ? "sin registro" : registro.getEstadoEntrada()));
             }
         } catch (Exception e) {
@@ -156,12 +178,13 @@ public class PruebaHumo {
             RegistroAsistencia registro =
                     registroDao.buscarPorEmpleadoYFecha(ID_EMPLEADO_PRUEBA, fechaPrueba);
             boolean ok = registro != null && registro.getHoraSalida() != null
-                    && "NORMAL".equals(registro.getEstadoSalida())
-                    && !registro.getHoraSalida().isBefore(ServicioAsistencia.HORA_LIMITE_SALIDA);
+                    && estadoSalidaEsperado.equals(registro.getEstadoSalida())
+                    && !registro.getHoraSalida().isBefore(horaSalidaTurno);
             registrar(ok,
-                    mensaje + " | V6 verificada: 17:45 no es anterior a "
-                            + ServicioAsistencia.HORA_LIMITE_SALIDA + " -> NORMAL",
-                    "Estado esperado NORMAL; obtenido: "
+                    mensaje + " | V6 verificada: " + HORA_SALIDA_PRUEBA
+                            + " frente a la salida del turno " + horaSalidaTurno
+                            + " -> " + estadoSalidaEsperado,
+                    "Estado esperado " + estadoSalidaEsperado + "; obtenido: "
                             + (registro == null ? "sin registro" : registro.getEstadoSalida()));
         } catch (Exception e) {
             registrar(false, "", "Excepcion al marcar salida: " + e.getMessage());
@@ -215,23 +238,27 @@ public class PruebaHumo {
 
     /**
      * Devuelve el proximo dia habil a partir de hoy que aun no tenga registro
-     * del empleado de prueba, para que la prueba sea repetible sin tocar datos semilla.
+     * del empleado de prueba ni figure como feriado, para que la prueba sea
+     * repetible sin tocar datos semilla.
      */
-    private static LocalDate calcularDiaDePrueba(RegistroDao registroDao) {
+    private static LocalDate calcularDiaDePrueba(RegistroDao registroDao, FeriadoDao feriadoDao) {
         LocalDate dia = LocalDate.now();
-        if (dia.getDayOfWeek() == DayOfWeek.SATURDAY) {
-            dia = dia.plusDays(2);
-        } else if (dia.getDayOfWeek() == DayOfWeek.SUNDAY) {
-            dia = dia.plusDays(1);
-        }
+        dia = siguienteDiaHabil(dia);
         int intentos = 0;
-        while (intentos++ < 30 && registroDao.buscarPorEmpleadoYFecha(ID_EMPLEADO_PRUEBA, dia) != null) {
-            dia = dia.plusDays(1);
-            if (dia.getDayOfWeek() == DayOfWeek.SATURDAY) {
-                dia = dia.plusDays(2);
-            } else if (dia.getDayOfWeek() == DayOfWeek.SUNDAY) {
-                dia = dia.plusDays(1);
-            }
+        while (intentos++ < 30
+                && (registroDao.buscarPorEmpleadoYFecha(ID_EMPLEADO_PRUEBA, dia) != null
+                    || feriadoDao.buscarPorFecha(dia) != null)) {
+            dia = siguienteDiaHabil(dia.plusDays(1));
+        }
+        return dia;
+    }
+
+    private static LocalDate siguienteDiaHabil(LocalDate dia) {
+        if (dia.getDayOfWeek() == DayOfWeek.SATURDAY) {
+            return dia.plusDays(2);
+        }
+        if (dia.getDayOfWeek() == DayOfWeek.SUNDAY) {
+            return dia.plusDays(1);
         }
         return dia;
     }

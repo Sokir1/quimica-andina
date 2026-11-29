@@ -9,6 +9,13 @@ y el versionado sigue [Semantic Versioning](https://semver.org/lang/es/).
 
 ### Agregado
 
+- Reglas V5 y V6 por turno: el atraso y la salida anticipada se calculan con
+  `turno.hora_entrada` y `turno.hora_salida`, con respaldo 09:30:00/17:30:00
+  cuando el empleado no tiene turno.
+- Calendario de feriados: tabla `feriado` en la migración V5, modelo, DAO JDBC y
+  rechazo explícito de marcaciones en fechas feriadas.
+- Pruebas de turnos (temprano, estándar y tarde), feriados, persistencia de
+  `activo` y DAO de feriados/turnos contra H2.
 - Pipeline de integración continua con matriz de Java 21 y 25, caché de Maven,
   informe de cobertura JaCoCo y publicación del fat jar como artefacto.
 - Job de pruebas de integración sobre MariaDB 11.4, reservado para los push a
@@ -28,6 +35,13 @@ y el versionado sigue [Semantic Versioning](https://semver.org/lang/es/).
 
 ### Cambiado
 
+- `EmpleadoDaoJdbc.modificar` persiste la columna `activo` y `ServicioUsuarios`
+  expone activar/desactivar; el formulario puede desactivar y reactivar cuentas
+  sin borrar filas.
+- `Conexion.URL` usa `jdbc:mariadb://...` por defecto, alineado con el driver y
+  el esquema MariaDB del proyecto.
+- El esquema versionado sube a V5 (`database/migrations/V5__feriados.sql`) y el
+  snapshot `database/schema-demo.sql` se regenera con esa migración.
 - El build pasa de `javac` manual a Maven Wrapper con Java 21, fat jar
   ejecutable, JaCoCo y SpotBugs.
 - La integración continua deja de compilar a mano y usa `./mvnw clean verify`

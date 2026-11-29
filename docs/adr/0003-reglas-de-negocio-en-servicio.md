@@ -43,7 +43,9 @@ Para las marcaciones y la gestión de usuarios, la interfaz se limita a invocar 
 ### Negativas y riesgos
 
 - `ServicioAsistencia` concentra varias responsabilidades: validación, cálculo de estado, persistencia y mensajes.
-- Las reglas usan umbrales fijos y todavía no consultan el turno del empleado, aunque el esquema tenga `turno`.
+- Las reglas V5 y V6 consultan el turno del empleado (`TurnoDao`), con respaldo
+  a 09:30/17:30 cuando no hay turno; la consulta de feriados agrega una
+  dependencia más al servicio.
 - `VentanaAdmin` evita el servicio para los reportes de solo lectura; esa excepción debilita la regla de capas.
 - Los códigos V1–V6 viven en los mensajes y no en un tipo enumerado, lo que dificulta clasificar errores programáticamente.
 - La validación de datos de empleados está en `ServicioUsuarios`, no en un validador compartido.

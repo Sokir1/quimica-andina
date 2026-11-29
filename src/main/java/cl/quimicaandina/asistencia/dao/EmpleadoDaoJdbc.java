@@ -82,10 +82,10 @@ public class EmpleadoDaoJdbc implements EmpleadoDao {
     @Override
     public void crear(Empleado empleado) {
         String sql = "INSERT INTO empleado (run, nombres, apellidos, correo, clave, telefono, cargo, "
-                + "fecha_contratacion, id_turno, id_area, rol, activo) VALUES (?,?,?,?,?,?,?,?,?,?,?,1)";
+                + "fecha_contratacion, id_turno, id_area, rol, activo) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)";
         try (Connection conexion = Conexion.getConnection();
              PreparedStatement sentencia = conexion.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
-            asignarParametros(sentencia, empleado);
+            asignarParametrosCreacion(sentencia, empleado);
             sentencia.executeUpdate();
         } catch (SQLException e) {
             throw new RuntimeException("Error al crear el trabajador: " + e.getMessage(), e);
@@ -94,12 +94,14 @@ public class EmpleadoDaoJdbc implements EmpleadoDao {
 
     @Override
     public void modificar(Empleado empleado) {
+        // Deuda #13: activo forma parte del UPDATE para que la casilla del
+        // formulario persista y para permitir reactivar sin otro metodo.
+        // La clave no se toca: actualizarClave la administra por separado.
         String sql = "UPDATE empleado SET run=?, nombres=?, apellidos=?, correo=?, telefono=?, cargo=?, "
-                + "fecha_contratacion=?, id_turno=?, id_area=?, rol=? WHERE id_empleado=?";
+                + "fecha_contratacion=?, id_turno=?, id_area=?, rol=?, activo=? WHERE id_empleado=?";
         try (Connection conexion = Conexion.getConnection();
              PreparedStatement sentencia = conexion.prepareStatement(sql)) {
-            asignarParametros(sentencia, empleado);
-            sentencia.setInt(11, empleado.getIdEmpleado());
+            asignarParametrosModificacion(sentencia, empleado);
             sentencia.executeUpdate();
         } catch (SQLException e) {
             throw new RuntimeException("Error al modificar el trabajador: " + e.getMessage(), e);
@@ -151,7 +153,8 @@ public class EmpleadoDaoJdbc implements EmpleadoDao {
         }
     }
 
-    private void asignarParametros(PreparedStatement sentencia, Empleado empleado) throws SQLException {
+    private void asignarParametrosCreacion(PreparedStatement sentencia, Empleado empleado)
+            throws SQLException {
         sentencia.setString(1, empleado.getRun());
         sentencia.setString(2, empleado.getNombres());
         sentencia.setString(3, empleado.getApellidos());
@@ -159,13 +162,34 @@ public class EmpleadoDaoJdbc implements EmpleadoDao {
         sentencia.setString(5, empleado.getClave());
         sentencia.setString(6, valorVacioACero(empleado.getTelefono()));
         sentencia.setString(7, valorVacioACero(empleado.getCargo()));
-        sentencia.setDate(8, java.sql.Date.valueOf(
-                empleado.getFechaContratacion() != null
-                        ? empleado.getFechaContratacion()
-                        : LocalDate.now()));
+        sentencia.setDate(8, fechaContratacion(empleado));
         sentencia.setInt(9, empleado.getIdTurno());
         sentencia.setInt(10, empleado.getIdArea());
         sentencia.setString(11, empleado.getRol());
+        sentencia.setInt(12, empleado.isActivo() ? 1 : 0);
+    }
+
+    private void asignarParametrosModificacion(PreparedStatement sentencia, Empleado empleado)
+            throws SQLException {
+        sentencia.setString(1, empleado.getRun());
+        sentencia.setString(2, empleado.getNombres());
+        sentencia.setString(3, empleado.getApellidos());
+        sentencia.setString(4, empleado.getCorreo());
+        sentencia.setString(5, valorVacioACero(empleado.getTelefono()));
+        sentencia.setString(6, valorVacioACero(empleado.getCargo()));
+        sentencia.setDate(7, fechaContratacion(empleado));
+        sentencia.setInt(8, empleado.getIdTurno());
+        sentencia.setInt(9, empleado.getIdArea());
+        sentencia.setString(10, empleado.getRol());
+        sentencia.setInt(11, empleado.isActivo() ? 1 : 0);
+        sentencia.setInt(12, empleado.getIdEmpleado());
+    }
+
+    private java.sql.Date fechaContratacion(Empleado empleado) {
+        LocalDate fecha = empleado.getFechaContratacion() != null
+                ? empleado.getFechaContratacion()
+                : LocalDate.now();
+        return java.sql.Date.valueOf(fecha);
     }
 
     private String valorVacioACero(String texto) {

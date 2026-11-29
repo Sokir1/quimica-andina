@@ -31,7 +31,7 @@ El sistema asume una sola empresa, una base `sistema_asistencia` y conectividad 
 
 ## 2. Contenedores
 
-Hay dos contenedores desplegables: la aplicación de escritorio (Java 21, Swing, JDBC, fat jar) y la base de datos (MariaDB 11, InnoDB, `utf8mb4`). El esquema se versiona en `database/migrations/V1..V4` y se aplica con Flyway; `database/schema-demo.sql` es el snapshot completo para importación manual. El entorno local de MariaDB se levanta con `docker compose up -d db` y el detalle operativo está en [BASE-DE-DATOS.md](BASE-DE-DATOS.md).
+Hay dos contenedores desplegables: la aplicación de escritorio (Java 21, Swing, JDBC, fat jar) y la base de datos (MariaDB 11, InnoDB, `utf8mb4`). El esquema se versiona en `database/migrations/V1..V5` y se aplica con Flyway; `database/schema-demo.sql` es el snapshot completo para importación manual. El entorno local de MariaDB se levanta con `docker compose up -d db` y el detalle operativo está en [BASE-DE-DATOS.md](BASE-DE-DATOS.md).
 
 ```mermaid
 flowchart TB
@@ -51,7 +51,7 @@ flowchart TB
 | Presentación | `ui` | `VentanaLogin`, `VentanaAdmin`, `VentanaTrabajador`, `Estilo`, `BotonColor`, `Principal`. |
 | Servicio | `servicio` | `ServicioAsistencia` (V1–V6), `ServicioUsuarios`, `ExcepcionNegocio`. |
 | Persistencia | `dao` | Interfaces DAO, implementaciones `*DaoJdbc`, `Conexion`, `ResultadoTabla`. |
-| Dominio | `modelo` | `Area`, `Empleado`, `Turno`, `RegistroAsistencia`. |
+| Dominio | `modelo` | `Area`, `Empleado`, `Turno`, `Feriado`, `RegistroAsistencia`. |
 
 ```mermaid
 flowchart TB
@@ -85,7 +85,7 @@ Las dependencias apuntan hacia abajo: presentación → servicio → persistenci
 
 ## 4. Modelo de datos
 
-El esquema real usa nombres singulares: `area`, `turno`, `empleado` y `registro_asistencia`. **No existe una tabla `usuarios`**: el usuario es un `empleado` con `correo`, `clave` y `rol`.
+El esquema real usa nombres singulares: `area`, `turno`, `empleado`, `feriado` y `registro_asistencia`. **No existe una tabla `usuarios`**: el usuario es un `empleado` con `correo`, `clave` y `rol`.
 
 ```mermaid
 erDiagram
@@ -101,6 +101,11 @@ erDiagram
         varchar nombre_turno UK
         time hora_entrada
         time hora_salida
+    }
+    FERIADO {
+        int id PK
+        date fecha UK
+        varchar descripcion
     }
     EMPLEADO {
         int id_empleado PK
@@ -131,6 +136,7 @@ erDiagram
 - `area`: `id_area` PK autoincremental; `nombre_area` `VARCHAR(50)` único.
 - `turno`: `nombre_turno` `VARCHAR(40)` único; `CHECK (hora_salida > hora_entrada)`.
 - `empleado`: `run` `VARCHAR(12)` único; `correo` `VARCHAR(100)` único; `clave` `VARCHAR(255)`; `rol` `ENUM('ADMINISTRADOR','EMPLEADO')`; `activo` `TINYINT(1)`; FKs a `turno` y `area`.
+- `feriado`: `fecha` `DATE` única; `descripcion` `VARCHAR(120)`; la crea la migración V5 con datos demo de 2026. El servicio consulta esta tabla antes de aceptar una marcación.
 - `registro_asistencia`: `UNIQUE (id_empleado, fecha)`; `hora_salida` admite `NULL`; `CHECK (hora_salida IS NULL OR hora_salida > hora_entrada)`; FK `ON DELETE RESTRICT ON UPDATE CASCADE`.
 
 `empleado.activo` es borrado lógico: conserva el historial y bloquea el login. `registro_asistencia` guarda una fila por empleado y día; la entrada se inserta con `hora_salida = NULL` y la salida se actualiza de forma condicional para evitar sobrescrituras. `empleado.clave` almacena PBKDF2 (ver [ADR 0004](adr/0004-pbkdf2-para-contrasenas.md)) o un SHA-256 hexadecimal heredado que se migra en el primer login correcto.
@@ -181,7 +187,9 @@ sequenceDiagram
     actor T as Trabajador
     participant UI as VentanaTrabajador
     participant SA as ServicioAsistencia
+    participant FD as FeriadoDaoJdbc
     participant DAO as RegistroDaoJdbc
+    participant TD as TurnoDaoJdbc
     participant DB as MariaDB
     T->>UI: MARCAR ENTRADA
     UI->>SA: marcarEntrada(id)
@@ -189,20 +197,28 @@ sequenceDiagram
     alt fin de semana
         SA-->>UI: ExcepcionNegocio V4
     else dia habil
-        SA->>DAO: buscarPorEmpleadoYFecha(id, fecha)
-        DAO->>DB: SELECT ...
-        alt ya existe registro (V1)
-            SA-->>UI: ExcepcionNegocio V1
-        else sin registro
-            SA->>SA: hora > 09:30:00 ? ATRASADA : PUNTUAL (V5)
-            SA->>DAO: insertarEntrada(id, fecha, hora, estado)
-            DAO->>DB: INSERT INTO registro_asistencia ...
-            SA-->>UI: confirmacion (V7)
+        SA->>FD: buscarPorFecha(fecha)
+        FD->>DB: SELECT ... FROM feriado
+        alt fecha feriado
+            SA-->>UI: ExcepcionNegocio de feriado
+        else dia habil sin feriado
+            SA->>DAO: buscarPorEmpleadoYFecha(id, fecha)
+            DAO->>DB: SELECT ...
+            alt ya existe registro (V1)
+                SA-->>UI: ExcepcionNegocio V1
+            else sin registro
+                SA->>TD: buscarPorEmpleado(id)
+                TD->>DB: SELECT ... JOIN empleado
+                SA->>SA: hora > turno.horaEntrada ? ATRASADA : PUNTUAL (V5)
+                SA->>DAO: insertarEntrada(id, fecha, hora, estado)
+                DAO->>DB: INSERT INTO registro_asistencia ...
+                SA-->>UI: confirmacion (V7)
+            end
         end
     end
 ```
 
-Orden de validación: V4 → V1 → V5. La hora se trunca a segundos: 09:30:00 es puntual y 09:30:01 es atrasada.
+Orden de validación: V4 → feriado → V1 → V5. V5 compara contra `turno.hora_entrada`; si el empleado no tiene turno (o el turno no informa esa hora) se usa 09:30:00. La hora se trunca a segundos: con el horario por defecto, 09:30:00 es puntual y 09:30:01 es atrasada.
 
 ### 5.3 Salida
 
@@ -212,7 +228,9 @@ sequenceDiagram
     actor T as Trabajador
     participant UI as VentanaTrabajador
     participant SA as ServicioAsistencia
+    participant FD as FeriadoDaoJdbc
     participant DAO as RegistroDaoJdbc
+    participant TD as TurnoDaoJdbc
     participant DB as MariaDB
     T->>UI: MARCAR SALIDA
     UI->>SA: marcarSalida(id)
@@ -220,28 +238,36 @@ sequenceDiagram
     alt fin de semana
         SA-->>UI: ExcepcionNegocio V4
     else dia habil
-        SA->>DAO: buscarPorEmpleadoYFecha(id, fecha)
-        DAO->>DB: SELECT ...
-        alt sin entrada (V2)
-            SA-->>UI: ExcepcionNegocio V2
-        else con entrada
-            alt ya tiene salida (V3)
-                SA-->>UI: ExcepcionNegocio V3
-            else salida pendiente
-                alt hora <= hora_entrada
-                    SA-->>UI: error, la salida debe ser posterior
-                else hora valida
-                    SA->>SA: hora < 17:30:00 ? ANTICIPADA : NORMAL (V6)
-                    SA->>DAO: registrarSalida(id, fecha, hora, estado)
-                    DAO->>DB: UPDATE ... WHERE hora_salida IS NULL AND hora_entrada < ?
-                    SA-->>UI: confirmacion (V7)
+        SA->>FD: buscarPorFecha(fecha)
+        FD->>DB: SELECT ... FROM feriado
+        alt fecha feriado
+            SA-->>UI: ExcepcionNegocio de feriado
+        else dia habil sin feriado
+            SA->>DAO: buscarPorEmpleadoYFecha(id, fecha)
+            DAO->>DB: SELECT ...
+            alt sin entrada (V2)
+                SA-->>UI: ExcepcionNegocio V2
+            else con entrada
+                alt ya tiene salida (V3)
+                    SA-->>UI: ExcepcionNegocio V3
+                else salida pendiente
+                    alt hora <= hora_entrada
+                        SA-->>UI: error, la salida debe ser posterior
+                    else hora valida
+                        SA->>TD: buscarPorEmpleado(id)
+                        TD->>DB: SELECT ... JOIN empleado
+                        SA->>SA: hora < turno.horaSalida ? ANTICIPADA : NORMAL (V6)
+                        SA->>DAO: registrarSalida(id, fecha, hora, estado)
+                        DAO->>DB: UPDATE ... WHERE hora_salida IS NULL AND hora_entrada < ?
+                        SA-->>UI: confirmacion (V7)
+                    end
                 end
             end
         end
     end
 ```
 
-El `UPDATE` condicional evita que dos peticiones simultáneas sobrescriban una salida. Si no actualiza una fila, el DAO lanza una excepción de negocio.
+El `UPDATE` condicional evita que dos peticiones simultáneas sobrescriban una salida. Si no actualiza una fila, el DAO lanza una excepción de negocio. V6 compara contra `turno.hora_salida`; si el empleado no tiene turno se usa 17:30:00.
 
 ### 5.4 Reportes
 
@@ -270,8 +296,9 @@ Pestañas: Gestión de Usuarios, Reporte de Atrasos, Salidas Anticipadas, Inasis
 | V2 | No existe entrada para la fecha | Salida | Bloquea. |
 | V3 | Ya existe salida para la fecha | Salida | Bloquea. |
 | V4 | Fecha sábado o domingo | Entrada y salida | Bloquea. |
-| V5 | Entrada posterior a 09:30:00 | Entrada | Marca `ATRASADA`; no bloquea. |
-| V6 | Salida anterior a 17:30:00 | Salida | Marca `ANTICIPADA`; no bloquea. |
+| V5 | Entrada posterior a `turno.hora_entrada` (09:30:00 sin turno) | Entrada | Marca `ATRASADA`; no bloquea. |
+| V6 | Salida anterior a `turno.hora_salida` (17:30:00 sin turno) | Salida | Marca `ANTICIPADA`; no bloquea. |
+| — | Fecha registrada en la tabla `feriado` | Entrada y salida | Bloquea con un mensaje que incluye la descripción del feriado. |
 | V7 | Confirmación al usuario | Entrada y salida | Mensaje informativo. |
 
 La salida anterior o igual a la entrada también bloquea, aunque no tenga un código V propio.
@@ -288,24 +315,24 @@ La salida anterior o igual a la entrada también bloquea, aunque no tenga un có
 
 | # | Deuda | Impacto | Mitigación |
 | --- | --- | --- | --- |
-| 1 | **Umbrales fijos vs turnos** | Un turno de 07:00 a 16:00 o de 12:00 a 20:00 se clasifica contra 09:30/17:30, no contra su horario. | Calcular V5 y V6 con `turno.hora_entrada` y `turno.hora_salida`. |
+| 1 | ~~**Umbrales fijos vs turnos**~~ **Resuelto** | V5 y V6 ya se calculan con el horario del turno asignado; un turno de 07:00 a 16:00 o de 12:00 a 20:00 se clasifica contra su propia jornada. | Implementado con `TurnoDao.buscarPorEmpleado` y respaldo 09:30/17:30 cuando no hay turno. |
 | 2 | **Reportes limitados** | Inasistencias ignora fecha de contratación y feriados; el resumen cuenta como “salida sin marcar” a empleados sin registros por el `LEFT JOIN`; el porcentaje usa todos los días con algún registro. | Calendario laboral, fecha de contratación y días hábiles por período; revisar la semántica del resumen. |
 | 3 | **DAO desde la UI** | `consultaTabla(String)` acepta SQL libre; hoy solo recibe constantes. | Servicio de reportes con métodos tipados. |
 | 4 | **Conexiones por operación** | No hay unidad de trabajo para varias escrituras. | Pool y transacciones explícitas cuando existan operaciones compuestas. |
 | 5 | **JDBC en el hilo de eventos** | Login y consultas bloquean la interfaz. | `SwingWorker` y botones deshabilitados durante la operación. |
 | 6 | **Sin auditoría** | No se sabe quién creó, modificó o desactivó un empleado, ni quién corrigió una marca. | Columnas de auditoría y tabla de eventos administrativos. |
 | 7 | **Contraseñas y sesión** | Clave mínima de 6; sin bloqueo por intentos, autoservicio ni expiración. | Política más estricta, bloqueo temporal y recuperación administrada. |
-| 8 | **Calendario incompleto** | Sin feriados, permisos, vacaciones, turnos nocturnos ni horas extra. | Modelar calendario y ausencias antes de ampliar reportes. |
+| 8 | **Calendario parcial** | Los feriados ya se validan (V5), pero faltan permisos, vacaciones, turnos nocturnos y horas extra. | Ampliar el calendario con ausencias justificadas y reglas para jornadas nocturnas. |
 | 9 | **Snapshot generado a mano** | Las migraciones versionadas ya son la fuente de verdad, pero `database/schema-demo.sql` se regenera concatenando archivos y no hay una tarea de CI que detecte si quedó desactualizado. | Script de regeneración y verificación de hashes en CI; ver [BASE-DE-DATOS.md](BASE-DE-DATOS.md#8-política-de-cambios-de-esquema). |
 | 10 | **Código y comentarios heredados** | `PruebaHumo` es manual; `EmpleadoDao.autenticar` y comentarios describen el SHA-256 anterior; la clave de `Empleado` se documenta como SHA-256 aunque el flujo real es PBKDF2. | Retirar código muerto y actualizar comentarios al consolidar JUnit. |
 | 11 | **Cobertura de UI e integración** | No hay pruebas de Swing; H2 no garantiza el comportamiento exacto de MariaDB. | Pruebas de componentes y Testcontainers contra MariaDB real. |
 | 12 | **Nomenclatura** | Tablas singulares en español frente a “usuarios”, “áreas” y “registros” del caso. | Documentar el mapeo; renombrar solo con migración. |
-| 13 | **Estado activo no persistido al modificar** | `EmpleadoDaoJdbc.modificar` no actualiza `activo`; la casilla “Activo” del formulario no cambia el estado y no hay reactivación desde la UI. | Incluir `activo` en el `UPDATE` o separar activar/desactivar en acciones explícitas. |
-| 14 | **URL por defecto heredada** | `Conexion.URL` usa `jdbc:mysql://...` aunque el proyecto migró al driver MariaDB; sin `DB_URL` el esquema puede no coincidir. | Alinear el valor por defecto a `jdbc:mariadb` o exigir `DB_URL`. |
+| 13 | ~~**Estado activo no persistido al modificar**~~ **Resuelto** | `EmpleadoDaoJdbc.modificar` ya incluye `activo` en el `UPDATE` y `ServicioUsuarios` expone activar y desactivar. | Implementado; la prueba H2 verifica desactivación y reactivación. |
+| 14 | ~~**URL por defecto heredada**~~ **Resuelto** | `Conexion.URL` usa `jdbc:mariadb://localhost:3306/sistema_asistencia` por defecto. | Implementado; el esquema y el driver MariaDB quedan alineados. |
 
-**Corto plazo:** reglas por turno, semántica de inasistencias y porcentaje, reportes fuera de la UI y JDBC fuera del hilo de eventos.
+**Corto plazo:** semántica de inasistencias y porcentaje, reportes fuera de la UI y JDBC fuera del hilo de eventos.
 
-**Mediano plazo:** auditoría, política de contraseñas, calendario de feriados y ausencias, pool y transacciones, integración real en CI.
+**Mediano plazo:** auditoría, política de contraseñas, ausencias y turnos nocturnos, pool y transacciones, integración real en CI.
 
 **Largo plazo:** API y app web/móvil si el negocio lo necesita, integración con nómina sin convertir esto en una planilla de pago, y biometría solo con consentimiento y base legal.
 

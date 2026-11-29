@@ -7,4 +7,10 @@ import java.util.List;
 public interface TurnoDao {
 
     List<Turno> listarTodos();
+
+    /**
+     * Turno asignado al empleado, o null si el empleado no existe o no tiene
+     * turno. El servicio de asistencia usa este turno para calcular V5 y V6.
+     */
+    Turno buscarPorEmpleado(int idEmpleado);
 }

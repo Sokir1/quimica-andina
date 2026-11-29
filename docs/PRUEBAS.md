@@ -5,19 +5,23 @@ Química Andina: qué cubre cada clase, cómo ejecutarla y qué queda fuera de s
 alcance.
 
 La suite usa **JUnit 5**, **Mockito**, **AssertJ** y **H2**. Las pruebas de
-servicios no tocan la base de datos: los DAO se reemplazan por dobles. La prueba
-de integración del DAO abre una base H2 en memoria con el mismo SQL que usa la
-aplicación.
+servicios no tocan la base de datos: los DAO se reemplazan por dobles. Las
+pruebas de integración de los DAO abren una base H2 en memoria con el mismo SQL
+que usa la aplicación.
 
 ## Resumen
 
 | Clase | Tipo | Métodos de prueba | Qué verifica |
 | --- | --- | ---: | --- |
-| `ServicioAsistenciaTest` | Unitaria (Mockito) | 19 | Reglas V1–V6, bordes de hora, camino feliz y parámetros inválidos |
-| `ServicioUsuariosTest` | Unitaria (Mockito) | 15 | Alta, duplicados, login, roles, migración de hash y borrado lógico |
+| `ServicioAsistenciaTest` | Unitaria (Mockito) | 19 | Reglas V1–V6, bordes de hora por defecto, camino feliz y parámetros inválidos |
+| `ServicioAsistenciaTurnosTest` | Unitaria (Mockito) | 26 | V5/V6 con turnos temprano, estándar y tarde; respaldos y feriados |
+| `ServicioUsuariosTest` | Unitaria (Mockito) | 16 | Alta, duplicados, login, roles, migración de hash, borrado lógico y reactivación |
 | `PasswordUtilTest` | Unitaria (sin mocks) | 7 | PBKDF2 con sal, verificación, hash corrupto y compatibilidad SHA-256 |
+| `EmpleadoDaoJdbcTest` | Integración (`@Tag("integration")`) | 5 | `activo` persistido al modificar, reactivación y JOIN de listado |
+| `FeriadoDaoJdbcTest` | Integración (`@Tag("integration")`) | 3 | Búsqueda por fecha y listado del calendario V5 |
 | `RegistroDaoJdbcTest` | Integración (`@Tag("integration")`) | 9 | Mapeo JDBC real contra H2 en modo MySQL |
-| **Total** | | **50** | 41 unitarias + 9 de integración |
+| `TurnoDaoJdbcTest` | Integración (`@Tag("integration")`) | 3 | Turno asignado al empleado mediante JOIN |
+| **Total** | | **88** | 68 unitarias + 20 de integración |
 
 ## `ServicioAsistenciaTest`
 
@@ -41,6 +45,19 @@ Cada caso de borde captura con `ArgumentCaptor` la hora y el estado que el
 servicio entrega al DAO, y verifica que no se inserte ni se actualice nada
 cuando la regla se incumple (`verify(..., never())`).
 
+## `ServicioAsistenciaTurnosTest`
+
+Prueba las reglas V5 y V6 cuando el empleado tiene un `Turno` asignado. El
+`TurnoDao` y el `FeriadoDao` son dobles de Mockito, de modo que la prueba no
+abre conexiones.
+
+| Grupo | Casos |
+| --- | --- |
+| V5 por turno | Entrada exacta, un segundo antes y un segundo después del límite para los turnos 07:00–16:00, 08:30–17:30 y 12:00–20:00 (9 casos parametrizados) |
+| V6 por turno | Salida exacta, un segundo antes y un segundo después del límite para los mismos tres turnos (9 casos parametrizados) |
+| Respaldo | Sin turno se usan 09:30:00 y 17:30:00; un turno con horas nulas también; un turno parcial combina su hora propia con el respaldo |
+| Feriados | Entrada y salida en un feriado se rechazan con `ExcepcionNegocio` y la descripción; el fin de semana feriado prevalece como V4; un día sin feriado no bloquea |
+
 ## `ServicioUsuariosTest`
 
 El servicio instancia sus DAO JDBC en campos privados sin inyección por
@@ -54,7 +71,7 @@ abren conexión mientras no se invocan.
 | Alta (GU-01) | Alta válida con hash PBKDF2 y `activo=true`; correo duplicado; RUN duplicado; clave de 5 caracteres; empleado sin área |
 | Login (RF-1) | Credenciales válidas con rol `EMPLEADO`; rol `ADMINISTRADOR`; correo desconocido; usuario desactivado; clave incorrecta; hash SHA-256 heredado migrado a PBKDF2 |
 | Modificación (GU-02) | Sin clave nueva no se actualiza el hash; con clave nueva se guarda PBKDF2; sin trabajador seleccionado se rechaza |
-| Borrado (GU-03) | `eliminarEmpleado` llama a `cambiarActivo(id, false)`; nunca borra filas |
+| Borrado (GU-03) | `eliminarEmpleado` llama a `cambiarActivo(id, false)`; `activarEmpleado` llama a `cambiarActivo(id, true)`; nunca borra filas |
 
 ## `PasswordUtilTest`
 
@@ -76,7 +93,8 @@ prueba.
 
 Se ejecuta solo con el perfil `integration`. Crea en memoria un esquema H2 con
 `src/test/resources/schema-h2.sql`, equivalente al de MariaDB para las tablas
-que usa el DAO:
+que usan los DAO (`area`, `turno`, `empleado`, `registro_asistencia` y
+`feriado`):
 
 | Caso | Qué comprueba |
 | --- | --- |
@@ -90,17 +108,39 @@ que usa el DAO:
 | Reportes | `consultaTabla` devuelve nombres de columna y filas con sus tipos JDBC |
 | Limpieza | `eliminarPorEmpleadoYFecha` borra y devuelve las filas afectadas |
 
-`Conexion` lee `db.url`, `db.user` y `db.password` al inicializarse. La prueba
-fija esas propiedades en un bloque estático antes de cargar la clase, de modo
-que el DAO real se conecta a H2 sin cambiar `src/main/java`.
+`Conexion` lee `db.url`, `db.user` y `db.password` al inicializarse. `H2TestDb`
+fija esas propiedades en un bloque estático antes de cargar `Conexion` y todas
+las clases de integración comparten la misma base, de modo que el DAO real se
+conecta a H2 sin cambiar `src/main/java`.
+
+## `EmpleadoDaoJdbcTest` (integración)
+
+Cubre la deuda #13 sobre una base H2 real. La prueba siembra un área, dos turnos
+y un empleado, y verifica que:
+
+- `modificar` persiste `activo=false` y conserva la fila del empleado.
+- `modificar` persiste `activo=true` para reactivar una cuenta desactivada.
+- `cambiarActivo` guarda ambos estados del borrado lógico.
+- `modificar` actualiza los datos editables (nombres, teléfono, cargo, fecha,
+  turno, área y rol) además de `activo`.
+- `listarTodos` resuelve `nombre_area` y `nombre_turno` con los JOIN.
+
+## `FeriadoDaoJdbcTest` y `TurnoDaoJdbcTest` (integración)
+
+`FeriadoDaoJdbcTest` siembra dos feriados y comprueba `buscarPorFecha`,
+la fecha ausente y el orden de `listarTodos`.
+
+`TurnoDaoJdbcTest` siembra dos turnos y un empleado, y comprueba que
+`buscarPorEmpleado` devuelve el turno asignado con sus horas, que un empleado
+inexistente devuelve `null` y que `listarTodos` respeta el orden.
 
 ## Cómo ejecutar
 
 ```powershell
-# Ciclo corto: solo pruebas unitarias (41 tests)
+# Ciclo corto: solo pruebas unitarias (68 tests)
 .\mvnw.cmd -B test
 
-# Todas las pruebas, incluidas las de integración H2 (50 tests)
+# Todas las pruebas, incluidas las de integración H2 (88 tests)
 .\mvnw.cmd -B test -Pintegration
 
 # Una clase o un método concreto
@@ -111,11 +151,11 @@ que el DAO real se conecta a H2 sin cambiar `src/main/java`.
 La salida esperada termina así:
 
 ```text
-[INFO] Tests run: 41, Failures: 0, Errors: 0, Skipped: 0
+[INFO] Tests run: 68, Failures: 0, Errors: 0, Skipped: 0
 [INFO] BUILD SUCCESS
 ```
 
-Con `-Pintegration` el conteo sube a 50. `.\mvnw.cmd -B verify` agrega el
+Con `-Pintegration` el conteo sube a 88. `.\mvnw.cmd -B verify` agrega el
 informe de cobertura JaCoCo en `target/site/jacoco/index.html` y el análisis de
 SpotBugs.
 
@@ -130,14 +170,15 @@ SpotBugs.
 - **`PruebaHumo`**: requiere una base MariaDB real, la variable
   `ALLOW_DEMO_DB_TEST=true` y modifica datos. Es una prueba de humo manual, no
   parte de Maven.
-- **DAO de empleados, áreas y turnos**: el alcance de esta tarea es
-  `RegistroDaoJdbc`; los CRUD de `EmpleadoDaoJdbc`, `AreaDaoJdbc` y
-  `TurnoDaoJdbc` quedan para una futura prueba de integración.
+- **`AreaDaoJdbc` y reportes SQL**: `EmpleadoDaoJdbc` y `TurnoDaoJdbc` ya tienen
+  pruebas de integración; quedan fuera `AreaDaoJdbc` y las consultas embebidas
+  de reportes.
 - **`Pruebas.java`**: el `main` histórico con `System.out` sigue en
   `src/test/java` porque el build lo compila sin problema, pero Surefire no lo
   ejecuta (su nombre no coincide con los patrones `*Test`/`Test*`).
-- **Vistas SQL y migraciones Flyway**: no se prueban; el esquema H2 solo cubre
-  las tablas que usa el DAO de registros.
+- **Vistas SQL y migraciones Flyway**: el esquema H2 replica `feriado` y las
+  tablas de los DAO, pero no ejecuta las migraciones MariaDB ni valida las
+  vistas de reporte.
 
 ## Discrepancias encontradas en la lógica
 
@@ -151,16 +192,18 @@ SpotBugs.
    prueba unitaria documenta que la utilidad hashea claves cortas y
    `ServicioUsuariosTest` cubre el rechazo real.
 3. **Un momento nulo produce `NullPointerException`.** `marcarEntrada` y
-   `marcarSalida` llaman a `momento.toLocalDate()` sin validar; no hay
-   `ExcepcionNegocio` con mensaje amigable. Se probó el comportamiento real.
+   `marcarSalida` validan el argumento con `Objects.requireNonNull`, de modo que
+   el fallo es inmediato y explícito; se mantiene como `NullPointerException`
+   porque el contrato del servicio recibe un `LocalDateTime` obligatorio.
 4. **El servicio no valida que el empleado exista.** Si el DAO no encuentra
    registro, el servicio inserta la entrada y la FK de la base es la última
    barrera. Se documenta con una prueba de caracterización; no se cambió el
    código.
-5. **El límite de salida es inclusivo en 17:30:00.** El código usa
-   `hora.isBefore(HORA_LIMITE_SALIDA)`, así que 17:29:59 es `ANTICIPADA` y
-   17:30:00 es `NORMAL`. Coincide con el enunciado («antes de 17:30»). Lo mismo
-   ocurre con V5: 09:30:00 es `PUNTUAL` y 09:30:01 es `ATRASADA`.
+5. **Los límites de V5 y V6 dependen del turno.** El servicio usa
+   `turno.hora_entrada` y `turno.hora_salida`, y cae en 09:30:00/17:30:00
+   cuando el empleado no tiene turno. La comparación conserva los bordes
+   inclusivos: la hora exacta del turno es puntual/normal y un segundo antes de
+   la salida es anticipada.
 6. **Salida igual a la entrada rechazada.** La condición
    `!hora.isAfter(registro.getHoraEntrada())` también rechaza el empate, no solo
    una salida anterior. Es más estricto que el texto «salida anterior a la

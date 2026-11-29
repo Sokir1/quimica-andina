@@ -247,6 +247,15 @@ class ServicioUsuariosTest {
         verifyNoMoreInteractions(empleadoDao);
     }
 
+    @Test
+    @DisplayName("Reactivacion: activarEmpleado cambia activo a verdadero")
+    void activacion_cambia_activo_a_verdadero() {
+        servicio.activarEmpleado(10);
+
+        verify(empleadoDao).cambiarActivo(10, true);
+        verifyNoMoreInteractions(empleadoDao);
+    }
+
     /** Empleado valido para alta o modificacion (id 10, datos completos). */
     private static Empleado empleadoValido() {
         Empleado empleado = new Empleado();

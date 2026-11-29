@@ -18,7 +18,7 @@ edita a mano.
 | `database/migrations/V*.sql` | Original editable. Historial ordenado e inmutable una vez aplicado. |
 | `src/main/resources/db/migration/V*.sql` | Copia que Maven empaqueta en `target/classes` y en el fat jar. La sincroniza `scripts/migrate.ps1`. |
 | `src/main/java/.../db/Migrador.java` | Ejecuta Flyway contra `classpath:db/migration` usando `DB_URL`, `DB_USER` y `DB_PASSWORD`. |
-| `database/schema-demo.sql` | Snapshot completo (cabecera + V1..V4 concatenadas) para importación manual. |
+| `database/schema-demo.sql` | Snapshot completo (cabecera + V1..V5 concatenadas) para importación manual. |
 | `flyway_schema_history` | Tabla que Flyway crea y administra dentro de `sistema_asistencia`. No editarla a mano. |
 
 **Por qué `classpath:` y no `filesystem:`.** Flyway lee la ubicación
@@ -58,6 +58,12 @@ erDiagram
         varchar nombre_turno UK
         time hora_entrada
         time hora_salida
+    }
+
+    FERIADO {
+        int id PK
+        date fecha UK
+        varchar descripcion
     }
 
     EMPLEADO {
@@ -154,14 +160,25 @@ PBKDF2. Por eso V2 amplía la columna a `VARCHAR(255)`.
 
 `CHECK (hora_salida IS NULL OR hora_salida > hora_entrada)`.
 
-### 3.5 `flyway_schema_history`
+### 3.5 `feriado`
+
+| Columna | Tipo | Nulo | Descripción |
+| --- | --- | --- | --- |
+| `id` | `INT AUTO_INCREMENT` | No | Clave primaria. |
+| `fecha` | `DATE` | No | Fecha del feriado; única. |
+| `descripcion` | `VARCHAR(120)` | No | Motivo del feriado (`Año Nuevo`, `Independencia Nacional`, etc.). |
+
+La crea la migración V5 y siembra 16 feriados demo de 2026. El servicio
+consulta esta tabla antes de aceptar una marcación de entrada o salida.
+
+### 3.6 `flyway_schema_history`
 
 Tabla creada y administrada por Flyway. Registra `installed_rank`, `version`,
 `description`, `type`, `script`, `checksum`, `installed_by`, `installed_on`,
 `execution_time` y `success`. **No se modifica a mano**: un cambio invalida el
 control de checksums y el migrador se detiene.
 
-### 3.6 Vistas de reporte
+### 3.7 Vistas de reporte
 
 | Vista | Contenido |
 | --- | --- |
@@ -189,6 +206,7 @@ datos.
 | `registro_asistencia` | Índice | `idx_registro_fecha (fecha)` |
 | `registro_asistencia` | `CHECK` | `chk_registro_horario (hora_salida IS NULL OR hora_salida > hora_entrada)` |
 | `registro_asistencia` | FK | `fk_registro_empleado` (`ON DELETE RESTRICT`, `ON UPDATE CASCADE`) |
+| `feriado` | `UNIQUE` | `fecha` |
 
 ---
 
@@ -244,7 +262,7 @@ y clave de `.env`, base `sistema_asistencia`.
 docker compose exec db sh -c 'mariadb -u "$MARIADB_USER" -p"$MARIADB_PASSWORD" "$MARIADB_DATABASE" -e "SHOW TABLES; SELECT COUNT(*) AS empleados FROM empleado; SELECT COUNT(*) AS areas FROM area; SELECT COUNT(*) AS turnos FROM turno; SELECT version, description, success FROM flyway_schema_history ORDER BY installed_rank;"'
 ```
 
-Salida real:
+Salida real de la verificación previa a V5 (2026-11-28):
 
 ```text
 Tables_in_sistema_asistencia
@@ -269,9 +287,10 @@ version  description        success
 4        datos demo         1
 ```
 
-Los datos demo traen 3 áreas, 4 turnos y 25 empleados ficticios; **no** siembran
-marcaciones de asistencia. Las cuentas de demostración usan la clave
-`demo12345`:
+Los datos demo traen 3 áreas, 4 turnos, 25 empleados ficticios y 16 feriados de
+2026; **no** siembran marcaciones de asistencia. Desde V5, la consulta anterior
+también lista `feriado` y `flyway_schema_history` termina en la versión 5. Las
+cuentas de demostración usan la clave `demo12345`:
 
 | Rol | Correo |
 | --- | --- |
@@ -340,9 +359,10 @@ $env:DB_PASSWORD = '<la misma MARIADB_PASSWORD de .env>'
 java -jar target\asistencia-2.0.0-jar-with-dependencies.jar
 ```
 
-> `Conexion.URL` tiene un valor por defecto heredado
-> (`jdbc:mysql://localhost:3306/...`). Con Docker hay que definir `DB_URL`; sin
-> esa variable la aplicación intentaría el 3306 y no el 3307.
+> `Conexion.URL` usa por defecto
+> `jdbc:mariadb://localhost:3306/sistema_asistencia`. Con Docker hay que definir
+> `DB_URL` para apuntar al 3307; sin esa variable la aplicación intentaría el
+> 3306.
 
 ---
 

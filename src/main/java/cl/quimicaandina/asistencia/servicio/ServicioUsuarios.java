@@ -66,6 +66,16 @@ public class ServicioUsuarios {
 
     /** GU-03: borrado logico (activo=0); jamas elimina filas fisicamente. */
     public void eliminarEmpleado(int idEmpleado) {
+        desactivarEmpleado(idEmpleado);
+    }
+
+    /** Reactiva una cuenta desactivada sin tocar sus datos ni su historial. */
+    public void activarEmpleado(int idEmpleado) {
+        empleadoDao.cambiarActivo(idEmpleado, true);
+    }
+
+    /** Desactiva una cuenta conservando la fila y el historial (borrado logico). */
+    public void desactivarEmpleado(int idEmpleado) {
         empleadoDao.cambiarActivo(idEmpleado, false);
     }
 

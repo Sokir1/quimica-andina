@@ -56,10 +56,10 @@ La entrada se puede marcar una sola vez por día. Si presiona el botón dos vece
 
 El estado de la entrada será uno de estos:
 
-- **PUNTUAL:** llegó a las 09:30 o antes.
-- **ATRASADA:** llegó después de las 09:30.
+- **PUNTUAL:** llegó a la hora de entrada de su turno o antes.
+- **ATRASADA:** llegó después de la hora de entrada de su turno.
 
-El límite es exacto: a las 09:30:00 la entrada es puntual; a las 09:30:01 ya queda como atrasada.
+El límite es la hora de entrada configurada en su turno (por ejemplo, 07:00, 08:30 o 12:00). Si su usuario no tiene turno asignado, se usa 09:30:00 como respaldo. El límite es exacto: a la hora del turno la entrada es puntual; un segundo después ya queda como atrasada.
 
 ## Cómo marcar la salida
 
@@ -71,21 +71,23 @@ La salida se puede marcar una sola vez por día. Si no existe una entrada para e
 
 El estado de la salida será uno de estos:
 
-- **NORMAL:** salió a las 17:30 o después.
-- **ANTICIPADA:** salió antes de las 17:30.
+- **NORMAL:** salió a la hora de salida de su turno o después.
+- **ANTICIPADA:** salió antes de la hora de salida de su turno.
 
-El límite es exacto: a las 17:30:00 la salida es normal; a las 17:29:59 queda como anticipada.
+El límite es la hora de salida configurada en su turno (por ejemplo, 16:00, 17:30 o 20:00). Si su usuario no tiene turno asignado, se usa 17:30:00 como respaldo. El límite es exacto: a la hora del turno la salida es normal; un segundo antes queda como anticipada.
+
+Si la fecha está registrada como feriado, la aplicación rechaza tanto la entrada como la salida con un mensaje que indica el motivo.
 
 ## Qué significan los estados
 
 | Estado | Dónde aparece | Qué significa en palabras simples |
 | --- | --- | --- |
-| **PUNTUAL** | Entrada | Llegó dentro del horario esperado. |
-| **ATRASADA** | Entrada | Llegó después de las 09:30. |
-| **NORMAL** | Salida | Se retiró a las 17:30 o más tarde. |
-| **ANTICIPADA** | Salida | Se retiró antes de las 17:30. |
+| **PUNTUAL** | Entrada | Llegó dentro del horario esperado de su turno. |
+| **ATRASADA** | Entrada | Llegó después de la hora de entrada de su turno. |
+| **NORMAL** | Salida | Se retiró a la hora de salida de su turno o más tarde. |
+| **ANTICIPADA** | Salida | Se retiró antes de la hora de salida de su turno. |
 
-La aplicación no distingue feriados, permisos ni vacaciones. Si trabajó un día feriado o tuvo un permiso especial, consulte con Recursos Humanos para que quede registrado por el canal correspondiente.
+La aplicación bloquea las marcaciones en feriados registrados. Los permisos y las vacaciones todavía no se modelan: si tuvo un permiso especial, consulte con Recursos Humanos para que quede registrado por el canal correspondiente.
 
 ## Si se equivocó al marcar
 

@@ -37,12 +37,13 @@ Las reglas del caso están implementadas en `ServicioAsistencia`:
 | **V2** | Salida sin entrada | Si no hay entrada registrada ese día, rechaza la salida. |
 | **V3** | Doble marcación de salida | Si la salida ya fue registrada, rechaza una segunda salida. |
 | **V4** | Fin de semana | Rechaza entradas y salidas sábado y domingo; la jornada es de lunes a viernes. |
-| **V5** | Atraso | Una entrada después de las **09:30:00** queda como `ATRASADA`; a las 09:30:00 exactas queda `PUNTUAL`. |
-| **V6** | Salida anticipada | Una salida antes de las **17:30:00** queda como `ANTICIPADA`; a las 17:30:00 exactas queda `NORMAL`. |
+| **V5** | Atraso | Una entrada después de la **hora de entrada de su turno** queda como `ATRASADA`; exactamente a esa hora queda `PUNTUAL`. Sin turno asignado se usa 09:30:00. |
+| **V6** | Salida anticipada | Una salida antes de la **hora de salida de su turno** queda como `ANTICIPADA`; exactamente a esa hora queda `NORMAL`. Sin turno asignado se usa 17:30:00. |
+| **Calendario** | Feriados | Rechaza entradas y salidas en las fechas registradas en la tabla `feriado` (migración V5). |
 
 Además, el sistema confirma cada marcación con fecha, hora y estado (V7 en el código), y exige que la salida sea posterior a la entrada.
 
-Los umbrales de 09:30 y 17:30 son fijos, tal como los define el caso. La tabla `turno` guarda horarios por trabajador y se usa en la asignación y en los reportes, pero todavía no reemplaza esos umbrales. La diferencia está documentada en [deuda técnica](docs/ARCHITECTURE.md#7-deuda-técnica-y-hoja-de-ruta).
+V5 y V6 se calculan con el turno asignado al trabajador (`turno.hora_entrada` y `turno.hora_salida`). Si no tiene turno, se conservan los umbrales históricos de 09:30:00 y 17:30:00. Los feriados se consultan en la tabla `feriado`; la migración V5 incluye 16 feriados demo de 2026.
 
 ## Arquitectura
 
@@ -188,14 +189,14 @@ La interfaz Swing no tiene pruebas automatizadas de UI; se verifica manualmente 
 | --- | --- |
 | `pom.xml`, `mvnw.cmd` | Build Maven con Java 21, fat jar ejecutable y perfiles de prueba. |
 | `src/main/java/cl/quimicaandina/asistencia/Principal.java` | Punto de entrada: configura el Look and Feel y abre el login. |
-| `src/main/java/.../modelo/` | `Area`, `Empleado`, `Turno` y `RegistroAsistencia`. |
-| `src/main/java/.../dao/` | Interfaces DAO, implementaciones JDBC, `Conexion` y `ResultadoTabla`. |
-| `src/main/java/.../servicio/` | `ServicioAsistencia` (reglas V1–V6), `ServicioUsuarios` y `ExcepcionNegocio`. |
+| `src/main/java/.../modelo/` | `Area`, `Empleado`, `Turno`, `Feriado` y `RegistroAsistencia`. |
+| `src/main/java/.../dao/` | Interfaces DAO (incluida `FeriadoDao`), implementaciones JDBC, `Conexion` y `ResultadoTabla`. |
+| `src/main/java/.../servicio/` | `ServicioAsistencia` (reglas V1–V6, turnos y feriados), `ServicioUsuarios` y `ExcepcionNegocio`. |
 | `src/main/java/.../ui/` | Ventanas Swing de login, administración y trabajador, más estilos. |
 | `src/main/java/.../util/` | `PasswordUtil` (PBKDF2), `HashUtil` (SHA-256 heredado) y `PruebaHumo`. |
 | `src/test/java/` | Pruebas JUnit 5 de servicios, contraseñas y DAO. |
 | `database/schema-demo.sql` | Esquema, vistas y datos ficticios de demostración. |
-| `database/migrations/` | Migraciones versionadas V1..V4; fuente de verdad del esquema. |
+| `database/migrations/` | Migraciones versionadas V1..V5; fuente de verdad del esquema. |
 | `docs/` | Arquitectura, ADRs, guía de usuario y operación de la base. |
 | `scripts/` | Atajos de PowerShell para build, pruebas y ejecución. |
 | `.github/workflows/ci.yml` | Integración continua en GitHub Actions. |
@@ -209,7 +210,7 @@ El proyecto prioriza un dominio pequeño y verificable. Por eso quedan explícit
 | **Nómina y remuneraciones** | Calcular sueldos, bonos, descuentos legales y finiquitos exige reglas laborales y contables que cambian por legislación y contrato. El sistema registra asistencia, no reemplaza una planilla de pago. |
 | **Biometría o control de acceso físico** | Huella, reconocimiento facial o torniquetes agregan hardware, consentimiento y tratamiento de datos sensibles. El caso se resuelve con correo, clave y una acción explícita del trabajador. |
 | **Aplicación móvil** | El escenario es un quiosco o una PC de oficina con conexión directa a MariaDB. Una app móvil requiere API, autenticación, sincronización y despliegue propios. |
-| **Feriados, turnos nocturnos y horas extra** | La regla del caso es lunes a viernes con umbrales fijos de 09:30 y 17:30. Ampliarla requiere un calendario laboral y reglas por turno que hoy no existen. |
+| **Permisos, vacaciones y turnos nocturnos** | Los feriados ya están modelados y las reglas V5/V6 respetan el turno asignado, pero las ausencias justificadas, vacaciones y jornadas nocturnas requieren reglas y datos que el caso no define. |
 | **Gestión multiempresa** | El modelo asume una sola organización y una única base `sistema_asistencia`. |
 
 Las decisiones de arquitectura están registradas como ADR:

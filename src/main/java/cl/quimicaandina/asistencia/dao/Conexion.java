@@ -5,7 +5,7 @@ import java.sql.SQLException;
 
 /** Configuración externa: propiedades JVM o variables de entorno. */
 public final class Conexion {
-    public static final String URL = configurar("db.url", "DB_URL", "jdbc:mysql://localhost:3306/sistema_asistencia");
+    public static final String URL = configurar("db.url", "DB_URL", "jdbc:mariadb://localhost:3306/sistema_asistencia");
     public static final String USUARIO = configurar("db.user", "DB_USER", "asistencia");
     private Conexion() {}
     private static String configurar(String propiedad, String variable, String defecto) {
