@@ -1,5 +1,7 @@
 # Química Andina · attendance control
 
+[Leer este README en español](README.md).
+
 ![Java 21](https://img.shields.io/badge/Java-21-ED8B00?logo=openjdk&logoColor=white)
 ![Maven](https://img.shields.io/badge/build-Maven-C71A36?logo=apachemaven&logoColor=white)
 ![MariaDB 11](https://img.shields.io/badge/database-MariaDB%2011-003545?logo=mariadb&logoColor=white)
@@ -125,7 +127,7 @@ docker compose up -d db
 ```
 
 MariaDB 11.4 is published on host port **3307** to avoid colliding with a local
-installation. Then apply Flyway migrations V1..V4, including the demo data:
+installation. Then apply Flyway migrations V1..V5, including the demo data:
 
 ```powershell
 .\scripts\migrate.ps1
@@ -212,17 +214,18 @@ real installation.
 
 ## Testing
 
-Unit tests need no database: services are tested with DAO doubles and password
-hashing is tested without infrastructure.
+Unit tests need no database: services are tested with DAO doubles, password
+hashing runs without infrastructure and Swing components are painted headlessly
+with `-Djava.awt.headless=true`.
 
 ```bash
-# Short cycle: unit tests only (41)
+# Short cycle: 96 unit and headless component tests
 ./mvnw -B test
 
 # Full verification: tests, packaging, coverage and static analysis
 ./mvnw -B verify
 
-# Include the integration tests (50 total)
+# Include the 20 H2 integration tests (116 total)
 ./mvnw -B verify -Pintegration
 ```
 
@@ -230,13 +233,21 @@ hashing is tested without infrastructure.
 runs SpotBugs without failing the build on findings.
 
 Integration tests are tagged `integration` and excluded by default; the
-`integration` profile clears that exclusion. The committed DAO integration suite
-(`RegistroDaoJdbcTest`) runs against **H2 in MySQL mode** with a schema equivalent
-to MariaDB, so it needs no server. The project also declares the Testcontainers
-JUnit 5 and MariaDB modules, and the CI integration job provisions a real
-**MariaDB 11.4** service and runs `verify -Pintegration` on pushes to `main`.
+`integration` profile clears that exclusion. The committed DAO and schema suite
+(`RegistroDaoJdbcTest`, `EmpleadoDaoJdbcTest`, `FeriadoDaoJdbcTest`,
+`TurnoDaoJdbcTest`) runs against **H2 in MySQL mode** with a schema equivalent to
+MariaDB, so it needs no server. The separate `MariaDbAsistenciaIT` suite (8 tests)
+applies Flyway V1..V5 and exercises the JDBC DAOs, the PBKDF2 password migration
+and the real constraints against **MariaDB 11.4 in Testcontainers**. It runs in
+the dedicated CI job and locally with Docker:
 
-The Swing UI has no automated UI tests; it is verified manually with the user guide.
+```bash
+./mvnw -B verify -Pintegration -Dtest=MariaDbAsistenciaIT
+```
+
+The Swing panels, badges, CSV exporter and message banner have headless component
+tests; complete windows are still validated with the headless screenshots produced
+by `Capturas`.
 The test strategy and per-class breakdown are documented in [docs/PRUEBAS.md](docs/PRUEBAS.md).
 
 ## Project layout
@@ -245,15 +256,15 @@ The test strategy and per-class breakdown are documented in [docs/PRUEBAS.md](do
 | ---------------------------------------------------------- | ------------------------------------------------------------------------------ |
 | `pom.xml`, `mvnw`                                          | Maven build for Java 21, executable fat jar and test profiles.                 |
 | `src/main/java/cl/quimicaandina/asistencia/Principal.java` | Entry point: runs migrations, configures the look and feel and opens sign-in.  |
-| `src/main/java/.../modelo/`                                | `Area`, `Empleado`, `Turno` and `RegistroAsistencia`.                          |
-| `src/main/java/.../dao/`                                   | DAO interfaces, JDBC implementations, `Conexion` and `ResultadoTabla`.         |
-| `src/main/java/.../servicio/`                              | `ServicioAsistencia` (rules V1–V6), `ServicioUsuarios` and `ExcepcionNegocio`. |
+| `src/main/java/.../modelo/`                                | `Area`, `Empleado`, `Turno`, `Feriado` and `RegistroAsistencia`.               |
+| `src/main/java/.../dao/`                                   | DAO interfaces (including `FeriadoDao`), JDBC implementations, `Conexion` and `ResultadoTabla`. |
+| `src/main/java/.../servicio/`                              | `ServicioAsistencia` (rules V1–V6, shifts and holidays), `ServicioUsuarios` and `ExcepcionNegocio`. |
 | `src/main/java/.../ui/`                                    | Swing sign-in, administration and employee windows, plus the design system.    |
 | `src/main/java/.../util/`                                  | `PasswordUtil` (PBKDF2), `HashUtil` (legacy SHA-256) and `PruebaHumo`.         |
-| `src/test/java/`                                           | JUnit 5 tests for services, passwords and the JDBC DAO.                        |
+| `src/test/java/`                                           | JUnit 5 tests for services, passwords, DAO and schema, headless UI components and the `MariaDbAsistenciaIT` Testcontainers suite. |
 | `database/schema-demo.sql`                                 | Full demo schema, views and fictional data.                                    |
-| `database/migrations/`                                     | Versioned migrations V1..V4; the source of truth for the schema.               |
-| `docs/`                                                    | Architecture, ADRs, user guide and database operations.                        |
+| `database/migrations/`                                     | Versioned migrations V1..V5; the source of truth for the schema.               |
+| `docs/`                                                    | Architecture, ADRs, user guide, testing strategy, operations runbook and case study. |
 | `scripts/`                                                 | PowerShell shortcuts for build, tests, execution and migrations.               |
 | `.github/workflows/ci.yml`                                 | Continuous integration on GitHub Actions.                                      |
 
@@ -266,14 +277,14 @@ The project deliberately keeps a small, verifiable domain. Explicitly out of sco
 | **Payroll and compensation**              | Salaries, bonuses, legal deductions and settlements require labour and accounting rules that vary by legislation and contract. This system records attendance; it does not replace a payroll sheet. |
 | **Biometrics or physical access control** | Fingerprints, facial recognition or turnstiles add hardware, consent and sensitive-data processing. The case is solved with email, password and an explicit employee action.                        |
 | **Mobile application**                    | The scenario is a kiosk or office PC with a direct MariaDB connection. A mobile app would need an API, authentication, synchronization and its own deployment.                                      |
-| **Holidays, night shifts and overtime**   | The case rule is Monday–Friday with fixed 09:30 and 17:30 thresholds. Extending it requires a work calendar and per-shift rules that do not exist yet.                                              |
+| **Holidays, night shifts and overtime**   | Holidays are modelled in V5 and V5/V6 honour each employee's shift, but justified absences, night shifts and overtime still need rules and data the case does not define. |
 | **Multi-company management**              | The model assumes a single organization and a single `sistema_asistencia` database.                                                                                                                 |
 
-Known technical debt includes fixed thresholds versus the `turno` table, read-only
-report SQL living in the UI, JDBC calls on the Swing event thread, no audit trail, a
-6-character minimum password with no lockout, and a hand-generated
-`database/schema-demo.sql` snapshot. The full list, with impact and mitigation, is
-in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#7-deuda-técnica-y-hoja-de-ruta).
+Current technical debt is tracked in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#7-deuda-técnica-y-hoja-de-ruta):
+typed report services and an audit trail (ADR 0007), report semantics for
+absences, password policy, justified absences and night shifts. The per-shift
+thresholds, JDBC work outside the Swing event thread and the schema snapshot
+consistency test are already resolved in this version.
 
 Architecture decisions are recorded as ADRs:
 
@@ -282,15 +293,23 @@ Architecture decisions are recorded as ADRs:
 - [ADR 0003 · Business rules in the service layer](docs/adr/0003-reglas-de-negocio-en-servicio.md)
 - [ADR 0004 · PBKDF2 for passwords](docs/adr/0004-pbkdf2-para-contrasenas.md)
 - [ADR 0005 · Testing with JUnit 5](docs/adr/0005-pruebas-con-junit.md)
+- [ADR 0006 · Shift-based rules and the holiday calendar](docs/adr/0006-reglas-por-turno-y-calendario-feriados.md)
+- [ADR 0007 · Typed report service and administrative audit](docs/adr/0007-servicio-reportes-tipado-y-auditoria.md)
+- [ADR 0008 · JDBC outside the Swing event dispatch thread](docs/adr/0008-swingworker-fuera-del-edt.md)
+- [ADR 0009 · Fast tests and real MariaDB with Testcontainers](docs/adr/0009-pruebas-integracion-mariadb-testcontainers.md)
 
-The engineering reasoning behind the rules, the password migration and the headless
-UI verification is written up in [docs/CASE-STUDY.md](docs/CASE-STUDY.md).
+The engineering reasoning behind the rules, the password migration, the schema
+versioning and the headless UI verification is written up in
+[docs/CASE-STUDY.md](docs/CASE-STUDY.md).
 
 ## Documentation
 
 - [Architecture, data model and sequences](docs/ARCHITECTURE.md)
 - [Database: Docker, migrations and dictionary](docs/BASE-DE-DATOS.md)
 - [User guide](docs/GUIA-USUARIO.md)
+- [Testing strategy and per-class breakdown](docs/PRUEBAS.md)
+- [Operations runbook](docs/RUNBOOK-OPERACION.md)
+- [Spanish README](README.md)
 - [Contributing](CONTRIBUTING.md)
 
 ## License

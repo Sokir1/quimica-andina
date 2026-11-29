@@ -310,6 +310,10 @@ La salida anterior o igual a la entrada también bloquea, aunque no tenga un có
 - [ADR 0003 · Reglas de negocio en el servicio](adr/0003-reglas-de-negocio-en-servicio.md): V1–V6 en `ServicioAsistencia` y probadas sin base.
 - [ADR 0004 · PBKDF2 para contraseñas](adr/0004-pbkdf2-para-contrasenas.md): sal e iteraciones, con migración desde SHA-256.
 - [ADR 0005 · Pruebas con JUnit 5](adr/0005-pruebas-con-junit.md): suite automatizada con Mockito, AssertJ y perfil de integración.
+- [ADR 0006 · Clasificar la asistencia según el turno y rechazar feriados](adr/0006-reglas-por-turno-y-calendario-feriados.md): V5/V6 usan `turno.hora_entrada` y `turno.hora_salida`; la tabla `feriado` de V5 bloquea marcaciones en el calendario.
+- [ADR 0007 · Reportes tipados y auditoría administrativa](adr/0007-servicio-reportes-tipado-y-auditoria.md): reemplaza el SQL libre de la UI por un servicio de reportes y registra las operaciones administrativas; aceptado y planificado en la hoja de ruta.
+- [ADR 0008 · JDBC fuera del hilo de eventos de Swing](adr/0008-swingworker-fuera-del-edt.md): `TareasUI` ejecuta login, marcaciones, catálogos y reportes con `SwingWorker`, sin bloquear el EDT.
+- [ADR 0009 · Pruebas rápidas y MariaDB real con Testcontainers](adr/0009-pruebas-integracion-mariadb-testcontainers.md): H2 para el ciclo rápido y `MariaDbAsistenciaIT` contra MariaDB 11.4 en CI.
 
 ## 7. Deuda técnica y hoja de ruta
 
@@ -317,28 +321,30 @@ La salida anterior o igual a la entrada también bloquea, aunque no tenga un có
 | --- | --- | --- | --- |
 | 1 | ~~**Umbrales fijos vs turnos**~~ **Resuelto** | V5 y V6 ya se calculan con el horario del turno asignado; un turno de 07:00 a 16:00 o de 12:00 a 20:00 se clasifica contra su propia jornada. | Implementado con `TurnoDao.buscarPorEmpleado` y respaldo 09:30/17:30 cuando no hay turno. |
 | 2 | **Reportes limitados** | Inasistencias ignora fecha de contratación y feriados; el resumen cuenta como “salida sin marcar” a empleados sin registros por el `LEFT JOIN`; el porcentaje usa todos los días con algún registro. | Calendario laboral, fecha de contratación y días hábiles por período; revisar la semántica del resumen. |
-| 3 | **DAO desde la UI** | `consultaTabla(String)` acepta SQL libre; hoy solo recibe constantes. | Servicio de reportes con métodos tipados. |
+| 3 | **DAO desde la UI** | `consultaTabla(String)` acepta SQL libre; hoy solo recibe constantes. | Servicio de reportes con métodos tipados (ADR 0007). |
 | 4 | **Conexiones por operación** | No hay unidad de trabajo para varias escrituras. | Pool y transacciones explícitas cuando existan operaciones compuestas. |
 | 5 | **JDBC en el hilo de eventos** | Login y consultas bloqueaban la interfaz. | **Resuelta en v3:** `TareasUI` ejecuta login, marcaciones, catálogos, empleados y reportes fuera del EDT, con cursor de espera, botones deshabilitados y manejo uniforme de errores. |
-| 6 | **Sin auditoría** | No se sabe quién creó, modificó o desactivó un empleado, ni quién corrigió una marca. | Columnas de auditoría y tabla de eventos administrativos. |
+| 6 | **Sin auditoría** | No se sabe quién creó, modificó o desactivó un empleado, ni quién corrigió una marca. | Columnas de auditoría y tabla de eventos administrativos (ADR 0007). |
 | 7 | **Contraseñas y sesión** | Clave mínima de 6; sin bloqueo por intentos, autoservicio ni expiración. | Política más estricta, bloqueo temporal y recuperación administrada. |
 | 8 | **Calendario parcial** | Los feriados ya se validan (V5), pero faltan permisos, vacaciones, turnos nocturnos y horas extra. | Ampliar el calendario con ausencias justificadas y reglas para jornadas nocturnas. |
 | 9 | **Snapshot generado a mano** | Las migraciones versionadas ya son la fuente de verdad, pero `database/schema-demo.sql` se regenera concatenando archivos. | **Resuelta en v3:** `SchemaMigrationsTest` verifica versiones consecutivas, copias idénticas en recursos, concatenación exacta del snapshot y validez del esquema H2; se ejecuta en `mvn test` y en CI. |
 | 10 | **Código y comentarios heredados** | `PruebaHumo` es manual; `EmpleadoDao.autenticar` y comentarios describen el SHA-256 anterior; la clave de `Empleado` se documenta como SHA-256 aunque el flujo real es PBKDF2. | Retirar código muerto y actualizar comentarios al consolidar JUnit. |
-| 11 | **Cobertura de UI e integración** | No había pruebas de Swing; H2 no garantiza el comportamiento exacto de MariaDB. | **Mitigada en v3:** pruebas de componentes en modo headless (`TareasUI`, `VistaLogin`, `VistaTrabajador`, `VistaAdmin`, `BadgeEstado`, `ExportadorCsv`, `PanelMensaje`) y validación del esquema H2; la integración con MariaDB real/Testcontainers sigue pendiente. |
+| 11 | **Cobertura de UI e integración** | No había pruebas de Swing; H2 no garantiza el comportamiento exacto de MariaDB. | **Resuelta en v3:** pruebas de componentes en modo headless (`TareasUI`, `VistaLogin`, `VistaTrabajador`, `VistaAdmin`, `BadgeEstado`, `ExportadorCsv`, `PanelMensaje`) y validación del esquema H2; `MariaDbAsistenciaIT` aplica Flyway V1..V5 y ejercita los DAO contra MariaDB 11.4 real con Testcontainers en un job de CI dedicado. |
 | 12 | **Nomenclatura** | Tablas singulares en español frente a “usuarios”, “áreas” y “registros” del caso. | Documentar el mapeo; renombrar solo con migración. |
 | 13 | ~~**Estado activo no persistido al modificar**~~ **Resuelto** | `EmpleadoDaoJdbc.modificar` ya incluye `activo` en el `UPDATE` y `ServicioUsuarios` expone activar y desactivar. | Implementado; la prueba H2 verifica desactivación y reactivación. |
 | 14 | ~~**URL por defecto heredada**~~ **Resuelto** | `Conexion.URL` usa `jdbc:mariadb://localhost:3306/sistema_asistencia` por defecto. | Implementado; el esquema y el driver MariaDB quedan alineados. |
 
-**Corto plazo:** semántica de inasistencias y porcentaje, reportes fuera de la UI y cobertura de integración con MariaDB real.
+**Corto plazo:** semántica de inasistencias y porcentaje, reportes fuera de la UI (ADR 0007) y auditoría administrativa.
 
-**Mediano plazo:** auditoría, política de contraseñas, ausencias y turnos nocturnos, pool y transacciones, integración real en CI.
+**Mediano plazo:** auditoría, política de contraseñas, ausencias y turnos nocturnos, pool y transacciones.
 
 **Largo plazo:** API y app web/móvil si el negocio lo necesita, integración con nómina sin convertir esto en una planilla de pago, y biometría solo con consentimiento y base legal.
 
 ## 8. Referencias
 
-- [README](../README.md) · [Guía de usuario](GUIA-USUARIO.md) · [Contribución](../CONTRIBUTING.md)
-- [Esquema de demostración](../database/schema-demo.sql) · [Base de datos y migraciones](BASE-DE-DATOS.md) · [Migración V2](../database/migrations/V2__password_length.sql)
+- [README](../README.md) · [English README](../README.en.md) · [Guía de usuario](GUIA-USUARIO.md) · [Contribución](../CONTRIBUTING.md)
+- [Pruebas automatizadas](PRUEBAS.md) · [Runbook de operación](RUNBOOK-OPERACION.md) · [Case study en inglés](CASE-STUDY.md)
+- [Esquema de demostración](../database/schema-demo.sql) · [Base de datos y migraciones](BASE-DE-DATOS.md) · [Migración V2](../database/migrations/V2__password_length.sql) · [Migración V5](../database/migrations/V5__feriados.sql)
+- [ADR 0006](adr/0006-reglas-por-turno-y-calendario-feriados.md) · [ADR 0007](adr/0007-servicio-reportes-tipado-y-auditoria.md) · [ADR 0008](adr/0008-swingworker-fuera-del-edt.md) · [ADR 0009](adr/0009-pruebas-integracion-mariadb-testcontainers.md)
 - [ServicioAsistencia](../src/main/java/cl/quimicaandina/asistencia/servicio/ServicioAsistencia.java) · [ServicioUsuarios](../src/main/java/cl/quimicaandina/asistencia/servicio/ServicioUsuarios.java)
 - [PasswordUtil](../src/main/java/cl/quimicaandina/asistencia/util/PasswordUtil.java)

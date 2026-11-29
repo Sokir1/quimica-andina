@@ -9,7 +9,7 @@ still wrong.
 
 - Repository: [Química Andina](../README.en.md) · Spanish README: [README.md](../README.md)
 - Stack: Java 21, Swing + FlatLaf, JDBC, MariaDB 11, Flyway, Maven
-- Tests: 50 JUnit 5 cases (41 database-free, 9 H2 integration)
+- Tests: 124 JUnit 5 cases (96 database-free including headless UI, 20 H2 integration, 8 MariaDB/Testcontainers)
 
 ## 1. Problem and constraints
 
@@ -26,7 +26,7 @@ The constraints were:
    requirements.
 3. **Rules that can be tested without infrastructure.** The case rules should be
    exercised without opening a window or a connection.
-4. **A schema with a history.** Flyway migrations V1..V4 are the source of truth;
+4. **A schema with a history.** Flyway migrations V1..V5 are the source of truth;
    the demo snapshot is a convenience, not the definition.
 5. **No fabricated UI verification.** The screenshots in the README are generated from
    the real panels, headlessly, not captured by hand.
@@ -170,7 +170,7 @@ injection should be extended there.
 
 ## 4. Schema history with Flyway
 
-The schema is versioned in `database/migrations/V1..V4`:
+The schema is versioned in `database/migrations/V1..V5`:
 
 | Version | Contents                                                                                                    |
 | ------- | ----------------------------------------------------------------------------------------------------------- |
@@ -198,20 +198,22 @@ migrations and is not read by Flyway.
 
 ### 4.1 Verification at three levels
 
-1. **Migrations themselves** — applied against MariaDB 11.4 by the migrator with the
-   documented `scripts/migrate.ps1` flow (the CI integration job provisions MariaDB
-   but does not invoke the migrator yet).
-2. **DAO mapping** — `RegistroDaoJdbcTest` creates an equivalent H2 schema in MySQL
-   mode and exercises real JDBC types (`LocalDate`, `LocalTime`, `NULL` clock-out)
-   without a server.
+1. **Migrations themselves** — `MariaDbAsistenciaIT` applies Flyway V1..V5 to a real
+   MariaDB 11.4 container and verifies the applied versions, the demo rows, the three
+   report views and the foreign keys. The documented `scripts/migrate.ps1` flow covers
+   local installations.
+2. **DAO mapping** — the H2 DAO suites (`RegistroDaoJdbcTest`, `EmpleadoDaoJdbcTest`,
+   `FeriadoDaoJdbcTest`, `TurnoDaoJdbcTest`) create an equivalent schema in MySQL mode
+   and exercise real JDBC types (`LocalDate`, `LocalTime`, `NULL` clock-out) without a
+   server.
 3. **Repository schema** — `src/test/resources/schema-h2.sql` mirrors the tables the
-   DAO uses, so a mapping regression fails fast in the default test cycle.
+   DAO uses, so a mapping regression fails fast in the default test cycle;
+   `SchemaMigrationsTest` keeps the migrations, the packaged copies and
+   `database/schema-demo.sql` aligned.
 
-The honest gap: Testcontainers and the MariaDB module are declared in `pom.xml`, and
-the CI integration job provisions a real MariaDB 11.4 service, but no committed test
-class connects to it yet. The current DAO integration test is H2-only, and the CI
-service is groundwork for a real-container test. That mismatch between declared
-capability and exercised capability is tracked in the debt table.
+The earlier gap between declared and exercised Testcontainers capability is closed by
+`MariaDbAsistenciaIT` and its dedicated CI job. The remaining limit is scope: the
+suite validates the rules, the DAO and the schema, not every screen interaction.
 
 ## 5. Password migration: SHA-256 to PBKDF2
 
@@ -296,34 +298,41 @@ against blank or truncated images. The result is reproducible documentation: the
 screenshots come from the same panels users see, and regenerating them is a command,
 not a manual screenshot session.
 
-The limit is equally clear: this verifies pixels, not interaction. There are no Swing
-component tests, and the guide is still verified manually.
+The limit is equally clear: the headless component tests verify panel behaviour,
+badges, CSV escaping and the asynchronous `TareasUI` contract, but complete windows
+and keyboard/focus order are still verified manually with the user guide.
 
 ## 7. Test strategy and CI
 
-The suite is 50 JUnit 5 cases:
+The suite is 124 JUnit 5 cases:
 
-| Class                    | Type                               | Cases | What it proves                                                             |
-| ------------------------ | ---------------------------------- | ----: | -------------------------------------------------------------------------- |
-| `ServicioAsistenciaTest` | Unit, Mockito                      |    19 | V1–V6, boundary times, happy paths, null moment, delegation                |
-| `ServicioUsuariosTest`   | Unit, Mockito                      |    15 | Creation, duplicates, login by role, legacy-hash migration, logical delete |
-| `PasswordUtilTest`       | Unit, no mocks                     |     7 | PBKDF2 salts, verification, malformed hashes, SHA-256 compatibility        |
-| `RegistroDaoJdbcTest`    | Integration, `@Tag("integration")` |     9 | Real JDBC mapping against H2 in MySQL mode                                 |
+| Class                            | Type                               | Cases | What it proves                                                             |
+| -------------------------------- | ---------------------------------- | ----: | -------------------------------------------------------------------------- |
+| `ServicioAsistenciaTest`         | Unit, Mockito                      |    19 | V1–V6, boundary times, happy paths, null moment, delegation                |
+| `ServicioAsistenciaTurnosTest`   | Unit, Mockito                      |    26 | V5/V6 per shift, fallback thresholds, holidays and weekend rules           |
+| `ServicioUsuariosTest`           | Unit, Mockito                      |    16 | Creation, duplicates, login by role, legacy-hash migration, logical delete |
+| `PasswordUtilTest`               | Unit, no mocks                     |     7 | PBKDF2 salts, verification, malformed hashes, SHA-256 compatibility        |
+| UI component suites              | Headless Swing                     |    21 | Login, worker, admin, badges, message banner, CSV and `SwingWorker`        |
+| `SchemaMigrationsTest`           | Unit, H2 + files                   |     7 | Consecutive versions, synced copies, exact snapshot and H2 constraints     |
+| H2 DAO suites                    | Integration, `@Tag("integration")` |    20 | JDBC mapping for employees, holidays, shifts and attendance records        |
+| `MariaDbAsistenciaIT`            | Testcontainers, MariaDB 11.4       |     8 | Flyway V1..V5, real DAO SQL, PBKDF2 migration, UNIQUE/FK/CHECK             |
 
-`./mvnw test` runs 41 unit tests. `./mvnw test -Pintegration` adds the 9 DAO tests,
-because the profile clears the `excludedGroups=integration` property. The DAO test
-sets `db.url`, `db.user` and `db.password` as system properties before `Conexion` is
-loaded, so the real DAO connects to H2 without modifying production code.
+`./mvnw test` runs 96 unit and headless component tests. `./mvnw test -Pintegration`
+adds the 20 H2 DAO tests, for 116 cases. `MariaDbAsistenciaIT` is executed
+explicitly against Docker in its own CI job, so the regular integration profile does
+not require a container runtime. The DAO tests set `db.url`, `db.user` and
+`db.password` before `Conexion` is loaded, so the real DAO connects to H2 without
+modifying production code.
 
 `./mvnw verify` adds JaCoCo (`target/site/jacoco/index.html`) and SpotBugs. SpotBugs
 is informative and does not fail the build. CI runs `clean verify` on a Java 21/25
-matrix, uploads the JaCoCo report and the fat jar, and runs a separate integration job
-on pushes to `main` with a MariaDB 11.4 service and `verify -Pintegration`.
+matrix, uploads the JaCoCo report and the fat jar, and runs a separate MariaDB 11.4
+service integration job on pushes to `main` plus a dedicated Testcontainers job.
 
-What the strategy buys: every rule boundary has a name and a failing condition, and
-most of them run in seconds without Docker. What it does not buy: a real MariaDB
-round-trip in the committed integration suite, or any confidence about layout,
-keyboard navigation and focus order.
+What the strategy buys: every rule boundary has a name and a failing condition, most
+of them run in seconds without Docker, and the real-engine suite now validates the
+MariaDB-specific behaviour that H2 approximates. What it does not buy: confidence
+about full-window layout, keyboard navigation and focus order.
 
 ## 8. Trade-offs and lessons
 
@@ -341,12 +350,14 @@ keyboard navigation and focus order.
 4. **One conditional `UPDATE` is a valid concurrency control for one row.** It avoids
    a transaction manager, but it does not generalize to multi-statement operations.
    A pool and explicit transactions are the next step when reports start writing.
-5. **A declared capability is not an exercised one.** Testcontainers and the MariaDB
-   CI service look like real-database coverage in the configuration, but the committed
-   test still runs on H2. Documentation and debt must say so.
-6. **Fixed thresholds are a product decision with an expiry date.** The case fixes
-   09:30 and 17:30, while `turno` already stores per-employee schedules. Keeping both
-   without connecting them is the top source of confusion in the codebase.
+5. **A declared capability must become an exercised one.** Testcontainers and the
+   MariaDB CI service looked like real-database coverage in the configuration long
+   before a committed test connected to them. `MariaDbAsistenciaIT` now closes that
+   gap; the lesson is that configuration is not evidence.
+6. **Fixed thresholds are a product decision with an expiry date.** The case fixed
+   09:30 and 17:30, while `turno` already stored per-employee schedules. V5/V6 now
+   use the assigned shift with the historical values only as a fallback, which keeps
+   old data working while making the product rule explicit.
 7. **Headless screenshots are documentation infrastructure.** Generating them from the
    real panels keeps the README honest and makes visual changes reviewable; they do not
    replace interaction tests.
@@ -355,29 +366,30 @@ keyboard navigation and focus order.
 
 Ordered by risk and user impact:
 
-1. **Drive V5/V6 from `turno`** instead of constants, with a fallback to the case
-   thresholds and tests for early, late and overnight shifts.
-2. **Move report SQL out of `VentanaAdmin`** into a typed report service, then add an
-   audit trail for employee changes and manual mark corrections.
-3. **Get JDBC off the Swing event thread** with `SwingWorker` and disabled controls
-   during operations, so a slow or remote database does not freeze the window.
-4. **Add a real MariaDB integration test** using the already-declared Testcontainers
-   dependency, and run it in CI alongside the H2 suite.
-5. **Strengthen passwords and sessions**: lockout or throttling, a stronger minimum,
+1. **Move report SQL out of `VentanaAdmin`** into a typed report service, then add an
+   audit trail for employee changes and manual mark corrections (ADR 0007).
+2. **Strengthen passwords and sessions**: lockout or throttling, a stronger minimum,
    an administrative reset flow, and removal of the enumerating login messages.
-6. **Regenerate `database/schema-demo.sql` in CI** from the migrations, with a hash
-   check that fails when the snapshot drifts.
-7. **Add Swing component tests** for focus order, keyboard mnemonics and validation
-   messages, complementing the headless screenshots.
+3. **Extend the calendar**: justified absences, vacations, night shifts and overtime,
+   now that shifts and holidays are first-class data.
+4. **Refine absence reports**: date of hiring, working days per period and the
+   semantics of the summary percentages.
+5. **Add Swing interaction tests** for focus order, keyboard mnemonics and validation
+   messages, complementing the headless screenshots and component tests.
+6. **Regenerate and hash-check `database/schema-demo.sql` in CI** as an extra guard;
+   `SchemaMigrationsTest` already verifies the exact concatenation.
 
 ## 10. Reproducing the evidence
 
 ```bash
-# Unit suite (41 cases, no database)
+# Unit and headless UI suite (96 cases, no database)
 ./mvnw -B test
 
-# Unit + H2 integration (50 cases)
+# Unit + H2 integration (116 cases)
 ./mvnw -B test -Pintegration
+
+# Real MariaDB 11.4 suite with Testcontainers (8 cases, needs Docker)
+./mvnw -B verify -Pintegration -Dtest=MariaDbAsistenciaIT
 
 # Full verification: tests, fat jar, JaCoCo, SpotBugs
 ./mvnw -B verify
@@ -416,7 +428,7 @@ java -Djava.awt.headless=true \
 | Connection configuration                    | `src/main/java/cl/quimicaandina/asistencia/dao/Conexion.java`                    |
 | Flyway entry point                          | `src/main/java/cl/quimicaandina/asistencia/db/Migrador.java`                     |
 | Startup, migrations and global error dialog | `src/main/java/cl/quimicaandina/asistencia/Principal.java`                       |
-| Versioned schema                            | `database/migrations/V1..V4`                                                     |
+| Versioned schema                            | `database/migrations/V1..V5`                                                     |
 | Design tokens and accessibility helpers     | `src/main/java/cl/quimicaandina/asistencia/ui/Paleta.java`, `Estilo.java`        |
 | Theme persistence and FlatLaf               | `src/main/java/cl/quimicaandina/asistencia/ui/Tema.java`                         |
 | Headless screenshot generator               | `src/main/java/cl/quimicaandina/asistencia/ui/Capturas.java`                     |

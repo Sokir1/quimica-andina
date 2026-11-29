@@ -18,6 +18,7 @@ SET NAMES utf8mb4;
 CREATE DATABASE IF NOT EXISTS sistema_asistencia
   CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 USE sistema_asistencia;
+
 -- =====================================================================
 -- V1 · Esquema inicial
 -- Base de datos: sistema_asistencia (MariaDB 11.4, InnoDB, utf8mb4).
@@ -314,6 +315,9 @@ VALUES
 -- La fecha es UNIQUE para impedir feriados duplicados. Las filas son datos
 -- ficticios de demostración para el año 2026; en una instalación real se
 -- reemplazan o amplían con el calendario oficial de cada año.
+--
+-- El snapshot manual database/schema-demo.sql se regenera concatenando esta
+-- migración después de V1..V4.
 -- =====================================================================
 
 CREATE TABLE feriado (

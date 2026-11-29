@@ -206,8 +206,11 @@ class SchemaMigrationsTest {
     void esquema_h2_declara_las_reglas_clave() throws IOException {
         String h2 = leerNormalizado(raiz.resolve("src/test/resources/schema-h2.sql"));
 
-        assertThat(h2).contains("CREATE TABLE empleado");
-        assertThat(h2).contains("CREATE TABLE registro_asistencia");
+        // El esquema H2 usa CREATE TABLE IF NOT EXISTS porque varias clases de
+        // integracion comparten la misma base en memoria; la tabla y sus reglas
+        // siguen siendo las mismas que en MariaDB.
+        assertThat(h2).containsPattern("CREATE TABLE (IF NOT EXISTS )?empleado");
+        assertThat(h2).containsPattern("CREATE TABLE (IF NOT EXISTS )?registro_asistencia");
         assertThat(h2).contains("UNIQUE (id_empleado, fecha)");
         assertThat(h2).contains("FOREIGN KEY (id_empleado) REFERENCES empleado (id_empleado)");
         assertThat(h2).contains("CHECK (hora_salida IS NULL OR hora_salida > hora_entrada)");

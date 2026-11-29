@@ -9,11 +9,26 @@ y el versionado sigue [Semantic Versioning](https://semver.org/lang/es/).
 
 ### Agregado
 
+- **Integración Stage 1:** se fusionan las ramas de reglas por turno y feriados,
+  UI asincrónica con pruebas headless, pruebas de integración con Testcontainers,
+  documentación en inglés y ADR 0006–0009 sobre la base V3 consolidada.
 - Reglas V5 y V6 por turno: el atraso y la salida anticipada se calculan con
   `turno.hora_entrada` y `turno.hora_salida`, con respaldo 09:30:00/17:30:00
   cuando el empleado no tiene turno.
 - Calendario de feriados: tabla `feriado` en la migración V5, modelo, DAO JDBC y
   rechazo explícito de marcaciones en fechas feriadas.
+- Suite `MariaDbAsistenciaIT` (8 pruebas) que aplica Flyway V1..V5 sobre
+  **MariaDB 11.4 real** con Testcontainers y valida los DAO JDBC, la migración de
+  contraseñas a PBKDF2, las vistas de reporte y las restricciones UNIQUE/FK/CHECK.
+- Job de integración `integration-mariadb` en GitHub Actions para ejecutar
+  `MariaDbAsistenciaIT` sin depender del servicio MariaDB del job principal.
+- ADR [0006](docs/adr/0006-reglas-por-turno-y-calendario-feriados.md),
+  [0007](docs/adr/0007-servicio-reportes-tipado-y-auditoria.md),
+  [0008](docs/adr/0008-swingworker-fuera-del-edt.md) y
+  [0009](docs/adr/0009-pruebas-integracion-mariadb-testcontainers.md), más el
+  [runbook de operación](docs/RUNBOOK-OPERACION.md).
+- `README.en.md` y `docs/CASE-STUDY.md` con la versión en inglés del proyecto y
+  el caso de ingeniería.
 - Pruebas de turnos (temprano, estándar y tarde), feriados, persistencia de
   `activo` y DAO de feriados/turnos contra H2.
 - Pipeline de integración continua con matriz de Java 21 y 25, caché de Maven,
@@ -48,6 +63,12 @@ y el versionado sigue [Semantic Versioning](https://semver.org/lang/es/).
   el esquema MariaDB del proyecto.
 - El esquema versionado sube a V5 (`database/migrations/V5__feriados.sql`) y el
   snapshot `database/schema-demo.sql` se regenera con esa migración.
+- `SchemaMigrationsTest` se alinea con el esquema H2 fusionado (`CREATE TABLE IF
+  NOT EXISTS` y restricciones nombradas) sin perder las comprobaciones de UNIQUE,
+  FK, CHECK y del snapshot.
+- Los README, `docs/ARCHITECTURE.md` y `docs/PRUEBAS.md` reflejan el estado
+  integrado de Stage 1: 96 pruebas unitarias/headless, 116 con el perfil
+  `integration`, 8 de Testcontainers y enlaces a los ADR 0006–0009 y al runbook.
 - El build pasa de `javac` manual a Maven Wrapper con Java 21, fat jar
   ejecutable, JaCoCo y SpotBugs.
 - La integración continua deja de compilar a mano y usa `./mvnw clean verify`

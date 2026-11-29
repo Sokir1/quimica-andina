@@ -1,5 +1,7 @@
 # Química Andina · Control de asistencia
 
+[Read this README in English](README.en.md).
+
 ![Java 21](https://img.shields.io/badge/Java-21-ED8B00?logo=openjdk&logoColor=white)
 ![Maven](https://img.shields.io/badge/build-Maven-C71A36?logo=apachemaven&logoColor=white)
 ![MariaDB 11](https://img.shields.io/badge/database-MariaDB%2011-003545?logo=mariadb&logoColor=white)
@@ -164,7 +166,7 @@ Son credenciales ficticias para la base demo. No deben reutilizarse en una insta
 Las pruebas unitarias no necesitan base de datos: los servicios se prueban con dobles de los DAO y las contraseñas se prueban sin infraestructura. Los paneles Swing se prueban en modo headless (`-Djava.awt.headless=true`), sin abrir ventanas reales.
 
 ```powershell
-# Ciclo corto: pruebas unitarias y de componentes headless
+# Ciclo corto: 96 pruebas unitarias y de componentes headless
 .\mvnw.cmd test
 
 # Verificación completa: pruebas, empaquetado, cobertura y análisis estático
@@ -179,7 +181,11 @@ Las pruebas de integración están etiquetadas con `integration` y se excluyen p
 .\mvnw.cmd verify -Pintegration
 ```
 
-El perfil `integration` quita esa exclusión. Las pruebas de DAO usan H2 en modo MySQL; las que usan Testcontainers necesitan Docker en ejecución.
+El perfil `integration` quita esa exclusión y suma las 20 pruebas de DAO y esquema contra H2 en modo MySQL, para un total de **116 pruebas**. La suite `MariaDbAsistenciaIT` (8 pruebas) valida Flyway V1..V5, los DAO JDBC, la migración de contraseñas a PBKDF2 y las restricciones reales contra **MariaDB 11.4** con Testcontainers; se ejecuta en el job de CI dedicado `integration-mariadb` y en local requiere Docker:
+
+```powershell
+.\mvnw.cmd verify -Pintegration -Dtest=MariaDbAsistenciaIT
+```
 
 Las pruebas de componentes cubren los paneles, los badges, el exportador CSV y el panel de mensajes; las ventanas completas se validan con las capturas headless de `Capturas`. El detalle está en [docs/PRUEBAS.md](docs/PRUEBAS.md).
 
@@ -194,10 +200,10 @@ Las pruebas de componentes cubren los paneles, los badges, el exportador CSV y e
 | `src/main/java/.../servicio/` | `ServicioAsistencia` (reglas V1–V6, turnos y feriados), `ServicioUsuarios` y `ExcepcionNegocio`. |
 | `src/main/java/.../ui/` | Ventanas Swing de login, administración y trabajador, más estilos. |
 | `src/main/java/.../util/` | `PasswordUtil` (PBKDF2), `HashUtil` (SHA-256 heredado) y `PruebaHumo`. |
-| `src/test/java/` | Pruebas JUnit 5 de servicios, contraseñas, DAO, componentes Swing headless y migraciones. |
+| `src/test/java/` | Pruebas JUnit 5 de servicios, contraseñas, DAO, componentes Swing headless, migraciones y la suite `MariaDbAsistenciaIT` con Testcontainers. |
 | `database/schema-demo.sql` | Esquema, vistas y datos ficticios de demostración. |
 | `database/migrations/` | Migraciones versionadas V1..V5; fuente de verdad del esquema. |
-| `docs/` | Arquitectura, ADRs, guía de usuario y operación de la base. |
+| `docs/` | Arquitectura, ADRs, guía de usuario, pruebas, runbook de operación, caso de estudio y operación de la base. |
 | `scripts/` | Atajos de PowerShell para build, pruebas y ejecución. |
 | `.github/workflows/ci.yml` | Integración continua en GitHub Actions. |
 
@@ -220,12 +226,19 @@ Las decisiones de arquitectura están registradas como ADR:
 - [ADR 0003 · Reglas de negocio en la capa de servicio](docs/adr/0003-reglas-de-negocio-en-servicio.md)
 - [ADR 0004 · PBKDF2 para contraseñas](docs/adr/0004-pbkdf2-para-contrasenas.md)
 - [ADR 0005 · Pruebas con JUnit 5](docs/adr/0005-pruebas-con-junit.md)
+- [ADR 0006 · Reglas por turno y calendario de feriados](docs/adr/0006-reglas-por-turno-y-calendario-feriados.md)
+- [ADR 0007 · Reportes tipados y auditoría de operaciones administrativas](docs/adr/0007-servicio-reportes-tipado-y-auditoria.md)
+- [ADR 0008 · JDBC fuera del hilo de eventos de Swing](docs/adr/0008-swingworker-fuera-del-edt.md)
+- [ADR 0009 · Pruebas rápidas y MariaDB real con Testcontainers](docs/adr/0009-pruebas-integracion-mariadb-testcontainers.md)
 
 ## Documentación
 
 - [Arquitectura, modelo de datos y secuencias](docs/ARCHITECTURE.md)
 - [Base de datos: Docker, migraciones y diccionario](docs/BASE-DE-DATOS.md)
 - [Guía de usuario](docs/GUIA-USUARIO.md)
+- [Pruebas automatizadas](docs/PRUEBAS.md)
+- [Runbook de operación](docs/RUNBOOK-OPERACION.md)
+- [Case study en inglés](docs/CASE-STUDY.md)
 - [Cómo contribuir](CONTRIBUTING.md)
 
 ## Licencia

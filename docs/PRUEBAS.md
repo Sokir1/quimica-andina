@@ -9,7 +9,8 @@ servicios no tocan la base de datos: los DAO se reemplazan por dobles. Las
 pruebas de integración de los DAO abren una base H2 en memoria con el mismo SQL
 que usa la aplicación. Las pruebas de componentes Swing corren con
 `-Djava.awt.headless=true` (configurado en el `pom.xml`) y pintan los paneles
-sobre imágenes, sin abrir ventanas reales.
+sobre imágenes, sin abrir ventanas reales. La suite separada `MariaDbAsistenciaIT`
+usa **Testcontainers** con MariaDB 11.4 y requiere Docker.
 
 ## Resumen
 
@@ -32,6 +33,11 @@ sobre imágenes, sin abrir ventanas reales.
 | `RegistroDaoJdbcTest` | Integración (`@Tag("integration")`) | 9 | Mapeo JDBC real contra H2 en modo MySQL |
 | `TurnoDaoJdbcTest` | Integración (`@Tag("integration")`) | 3 | Turno asignado al empleado mediante JOIN |
 | **Total** | | **116** | 96 unitarias (incluye UI headless) + 20 de integración |
+
+Fuera de ese total, `MariaDbAsistenciaIT` suma 8 pruebas de integración real con
+Testcontainers y MariaDB 11.4 (Flyway V1..V5, DAO, vistas y restricciones). Se
+ejecuta con `.\mvnw.cmd verify -Pintegration -Dtest=MariaDbAsistenciaIT` y en el
+job de CI dedicado.
 
 ## `ServicioAsistenciaTest`
 
@@ -223,9 +229,11 @@ SpotBugs.
 - **Vistas SQL y migraciones Flyway**: el esquema H2 replica `feriado` y las
   tablas de los DAO, pero no ejecuta las migraciones MariaDB ni valida las
   vistas de reporte.
-- **MariaDB real y Testcontainers**: el perfil `integration` y la matriz de CI
-  siguen preparados, pero la suite de UI y esquema usa H2; el comportamiento
-  exacto de MariaDB se valida en el job de integración.
+- **MariaDB real y Testcontainers**: la suite rápida y las pruebas de DAO usan
+  H2. `MariaDbAsistenciaIT`, etiquetada aparte y ejecutada por el job
+  `integration-mariadb`, aplica Flyway V1..V5 y valida los DAO, las vistas y las
+  restricciones contra MariaDB 11.4 real; requiere Docker y no forma parte de
+  `mvn test -Pintegration`.
 
 ## Discrepancias encontradas en la lógica
 
