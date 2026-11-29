@@ -36,7 +36,7 @@ Se adopta **JUnit 5**:
 - Los nombres de métodos y `@DisplayName` están en español y describen el comportamiento.
 - Las pruebas no dependen de la hora real: reciben un `LocalDateTime` explícito.
 - El perfil Maven `integration` quita la exclusión de los tests etiquetados `integration`; por defecto solo corren los unitarios.
-- `PruebaHumo` se conserva como prueba manual contra una base real, fuera del build automatizado.
+- `PruebaHumo` se retiró en v3; la verificación contra una base real vive en `MariaDbAsistenciaIT`, dentro del build y del CI.
 
 La suite se ejecuta con:
 
@@ -60,7 +60,7 @@ La suite se ejecuta con:
 - La suite con H2 no reproduce todas las diferencias de comportamiento de MariaDB.
 - Las ventanas completas y los diálogos modales siguen sin pruebas automatizadas:
   la suite headless cubre los paneles, pero no un ciclo real de ventana.
-- `PruebaHumo` puede desincronizarse del esquema si no se ejecuta con regularidad.
+- La suite `MariaDbAsistenciaIT` requiere Docker y suma tiempo al perfil `integration`.
 - Las pruebas de integración requieren Docker si usan Testcontainers.
 - La cobertura de código mide líneas, no la calidad de las aserciones.
 

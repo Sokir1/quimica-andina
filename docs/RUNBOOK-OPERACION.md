@@ -111,7 +111,7 @@ volver al login.
 en la misma sesión de PowerShell.
 
 > **Cuidado con los valores por defecto.** El código trae defaults distintos:
-> `Conexion.URL` apunta al puerto `3306` y puede usar el prefijo `jdbc:mysql`,
+> `Conexion.URL` apunta a `jdbc:mariadb://localhost:3306/sistema_asistencia`,
 > mientras que `Migrador.URL_POR_DEFECTO` apunta a
 > `jdbc:mariadb://localhost:3307/sistema_asistencia`. Definí siempre `DB_URL`
 > para no migrar una base y abrir otra.

@@ -7,12 +7,13 @@
 
 ## Contexto y problema
 
-La suite actual tiene dos velocidades. Las reglas de `ServicioAsistencia`,
-`ServicioUsuarios` y `PasswordUtil` se prueban con Mockito y no tocan la base; los
-DAO se prueban contra H2 en modo MySQL con `src/test/resources/schema-h2.sql`, bajo
-la etiqueta `integration` y el perfil Maven del mismo nombre. La base de partida
-de esta ola (main antes de consolidar los cambios) tiene 41 pruebas unitarias y 9
-de integración H2; el detalle está en [PRUEBAS.md](../PRUEBAS.md).
+La suite tiene dos velocidades. Las reglas de `ServicioAsistencia`,
+`ServicioUsuarios`, `PasswordUtil`, los reportes y la auditoría se prueban con
+Mockito y no tocan la base; los DAO se prueban contra H2 en modo MySQL con
+`src/test/resources/schema-h2.sql`, bajo la etiqueta `integration` y el perfil
+Maven del mismo nombre. La base de partida de esta ola (main antes de consolidar
+los cambios) tiene 41 pruebas unitarias y 9 de integración H2; el detalle está en
+[PRUEBAS.md](../PRUEBAS.md).
 
 H2 es rápido y cómodo, pero no es MariaDB. El esquema real usa `ENUM`, `CHECK`,
 vistas con `LEFT JOIN`, `TIMESTAMPDIFF`, `SUM(condición)`, `ON UPDATE CASCADE`,
@@ -24,11 +25,9 @@ combinación de datos. Una suite que solo usa H2 puede dar una confianza falsa:
 compila, pasa, y el defecto aparece con MariaDB.
 
 El `pom.xml` ya declara Testcontainers (`junit-jupiter` y `mariadb`, versión
-1.21.4), y el CI ya tiene un job de integración con MariaDB 11.4. Sin embargo, no
-hay todavía una clase de prueba que levante un contenedor y aplique Flyway. La
-deuda #11 de [ARCHITECTURE.md](../ARCHITECTURE.md#7-deuda-técnica-y-hoja-de-ruta)
-pide exactamente eso: pruebas reales contra MariaDB, sin depender de una base
-levantada a mano.
+1.21.4), y el CI ya tiene un job de integración con MariaDB 11.4. La deuda #11 de
+[ARCHITECTURE.md](../ARCHITECTURE.md#7-deuda-técnica-y-hoja-de-ruta) pide pruebas
+reales contra MariaDB sin depender de una base levantada a mano.
 
 El problema es incorporar MariaDB real sin convertir cada `mvnw test` en una
 prueba lenta que exige Docker, y sin perder la suite rápida que permite iterar en
@@ -73,7 +72,7 @@ Incluye:
   `database/schema-demo.sql`.
 
 La suite rápida no debe necesitar Docker, red ni una base levantada. Es el ciclo
-de iteración de las reglas y de la interfaz.
+de iteración de las reglas y de la interfaz: **145 pruebas** en el commit final.
 
 ### Nivel 2: integración H2 (sin Docker)
 
@@ -83,10 +82,12 @@ Se ejecuta con el perfil `integration`:
 .\mvnw.cmd -B test -Pintegration
 ```
 
-Las pruebas de DAO contra H2 se mantienen con `@Tag("integration")`. H2 en modo
-MySQL sigue siendo útil para verificar mapeos JDBC, tipos, `ResultSet`,
-condiciones de actualización y restricciones básicas sin el costo de un
-contenedor. Se etiquetan explícitamente y siguen fuera del build por defecto.
+Las pruebas de DAO contra H2 se mantienen con `@Tag("integration")`:
+`RegistroDaoJdbcTest`, `EmpleadoDaoJdbcTest`, `FeriadoDaoJdbcTest` y
+`TurnoDaoJdbcTest`, **21 pruebas** en total. H2 en modo MySQL sigue siendo útil
+para verificar mapeos JDBC, tipos, `ResultSet`, condiciones de actualización y
+restricciones básicas sin el costo de un contenedor. Se etiquetan explícitamente
+y siguen fuera del build por defecto.
 
 H2 no reemplaza MariaDB. Cuando una prueba depende de una función específica de
 MariaDB, de una vista creada por las migraciones o de una restricción que H2
@@ -94,115 +95,69 @@ interpreta distinto, la prueba debe vivir en el nivel 3, no en H2.
 
 ### Nivel 3: MariaDB 11.4 real con Testcontainers
 
-Se ejecuta con el perfil `mariadb`:
+Se ejecuta con el mismo perfil `integration`, que incorpora un fork de Failsafe:
 
 ```powershell
-.\mvnw.cmd -B verify -Pmariadb
+.\mvnw.cmd -B verify -Pintegration
 ```
 
-Este perfil activa las pruebas etiquetadas `mariadb`, que levantan un contenedor
-`mariadb:11.4`, aplican Flyway sobre `classpath:db/migration` y ejecutan los DAO,
-las vistas y las consultas reales. Requiere Docker en ejecución; no requiere una
-base preinstalada ni un servicio de CI configurado a mano.
+La suite real es una sola clase, `MariaDbAsistenciaIT`, con **7 pruebas**:
 
-Las pruebas MariaDB se nombran `*Test` (Surefire las descubre) y llevan
-`@Tag("mariadb")` para que el perfil las seleccione. No se introduce Failsafe ni
-una convención `*IT` en esta ola: el proyecto ya usa Surefire con etiquetas y
-cambiar el ciclo de vida agrega complejidad sin beneficio inmediato.
-
-### Selección por etiquetas y perfiles
-
-El `pom.xml` queda con dos etiquetas de integración:
-
-| Etiqueta | Suite | ¿Docker? | Perfil |
-| --- | --- | --- | --- |
-| `integration` | DAO contra H2, esquema H2 | No | `integration` |
-| `mariadb` | Flyway + JDBC + vistas contra MariaDB 11.4 | Sí | `mariadb` |
-
-La propiedad `grupos.excluidos` por defecto excluye `integration` **y** `mariadb`.
-El perfil `integration` deja excluida solo `mariadb`, de modo que H2 corre sin
-Docker. El perfil `mariadb` vacía la exclusión y corre todo: unitarias, H2 y
-Testcontainers. Los comandos canónicos son:
-
-```powershell
-.\mvnw.cmd -B test                 # unitarias
-.\mvnw.cmd -B test -Pintegration   # unitarias + H2, sin Docker
-.\mvnw.cmd -B verify -Pmariadb     # todo, incluye MariaDB real
-```
-
-Si se activan ambos perfiles a la vez, la precedencia de propiedades entre
-perfiles puede ser confusa. No los combines: el comando canónico para la suite
-completa es `-Pmariadb` solo. El CI usa esa forma.
-
-### Configuración de Testcontainers
-
-- Un contenedor estático por JVM, creado una sola vez y reutilizado por las
-  clases MariaDB. Se usa `MariaDBContainer<>(DockerImageName.parse("mariadb:11.4"))`
-  con base, usuario y clave de prueba, y los mismos `--character-set-server` y
-  `--collation-server` que `docker-compose.yml` para que el charset no cambie el
-  comportamiento.
-- La imagen y la versión están fijadas, no en `latest`. Una actualización de
-  MariaDB se prueba como cambio deliberado de la imagen, igual que una migración.
-- La espera de arranque tiene un tiempo límite explícito; el contenedor se para
-  con el cierre de la JVM. No se depende de un puerto fijo del host: Testcontainers
-  publica un puerto efímero.
-- Flyway se configura directamente en la prueba con
-  `Flyway.configure().dataSource(contenedor.getJdbcUrl(), ...)
-  .locations("classpath:db/migration").load()`. No se usa `Migrador` para tests
-  porque `Migrador` lee variables de entorno y tiene valores por defecto de
-  producción; la prueba debe apuntar al contenedor de forma explícita.
-- Antes de cada clase se aplica el historial completo. Para aislar los datos se
-  usa una base/esquema efímero por clase o `Flyway.clean()` + `migrate()` en el
-  setup de la clase; `clean()` se habilita solo en pruebas y nunca en producción.
-  Las pruebas no comparten filas entre clases ni dependen del orden de ejecución.
-- No se habilitan pruebas en paralelo sobre el mismo contenedor. Si se habilita
-  paralelismo, cada worker debe tener su propia base/esquema o su propio
-  contenedor; compartir una base mutable produce fallos intermitentes.
-
-### Separación de la conexión
-
-`Conexion` resuelve hoy `db.url`, `db.user` y `db.password` en constantes
-estáticas al cargar la clase. Eso funciona para H2 porque la prueba fija las
-propiedades antes de cargar `Conexion`, pero no alcanza para Testcontainers: la
-URL y el puerto se conocen recién cuando el contenedor arranca, y una clase H2 y
-una MariaDB en la misma JVM pelearían por el mismo estado estático.
-
-La decisión es que los DAO reciban un `DataSource` o una `FuenteConexion`
-inyectable. En producción, `Conexion` construye la fuente con `DB_*`; en H2 y en
-MariaDB, la prueba pasa el `DataSource` de la base efímera. Si la inyección se
-posterga para otra ola, la alternativa de aislamiento es ejecutar la suite
-MariaDB en un fork separado de Surefire (`reuseForks=false`), con la URL del
-contenedor fijada antes de que se cargue `Conexion`. La inyección es preferible
-porque no depende del orden de clases ni obliga a duplicar JVM por cada prueba.
-
-### Pruebas MariaDB mínimas
-
-| Clase propuesta | Qué verifica |
+| Prueba | Qué verifica |
 | --- | --- |
-| `MigracionesMariaDbTest` | Flyway aplica V1..V6; `flyway_schema_history` queda con `success = 1`; existen tablas, vistas y restricciones; una segunda ejecución no vuelve a aplicar. |
-| `RegistroDaoMariaDbTest` | Inserción, búsqueda, salida condicional, `UNIQUE (id_empleado, fecha)` y `CHECK (hora_salida IS NULL OR hora_salida > hora_entrada)` en el motor real. |
-| `TurnoDaoMariaDbTest` | `buscarPorEmpleado` con `JOIN empleado`; turno existente, empleado sin turno y tipos `TIME`. |
-| `FeriadoDaoMariaDbTest` | Fecha única, búsqueda por fecha y lectura de descripción. |
-| `ReporteDaoMariaDbTest` | `TIMESTAMPDIFF`, `SUM(CASE ...)`, vistas y el resumen: empleado sin registros con `salidas_sin_marcar = 0`, entrada sin salida con `1`. |
-| `AuditoriaDaoMariaDbTest` | Inserción de eventos, FKs de actor/afectado y consulta por empleado. |
+| `flyway_aplica_v1_a_v6_y_siembra_los_datos_demo` | Flyway aplica las 6 migraciones sobre `mariadb:11.4`; `flyway_schema_history` queda con las filas exitosas; áreas, turnos y empleados demo existen. |
+| `losDaoLeenAreasTurnosYEmpleadosDemo` | `AreaDao`, `TurnoDao` y `EmpleadoDao` leen los datos sembrados con tipos reales (`TIME`, `ENUM`, `DATE`). |
+| `elLoginDemoMigraElHashSha256APbkdf2EnMariaDb` | El hash SHA-256 de V4 se migra a PBKDF2 en el motor real; el segundo login ya verifica PBKDF2 y los errores de credenciales usan el mensaje genérico. |
+| `elServicioDeUsuariosPersisteAltasLoginsYReglasDeNegocio` | Alta, login, cambio de clave, duplicado de correo y baja lógica persisten en MariaDB. |
+| `lasMarcacionesSePersistenYSeConsultConElDao` | Entrada/salida a través de `ServicioAsistencia` y `RegistroDaoJdbc`, con hora y estado reales. |
+| `lasReglasV1yV3RechazanLaDobleMarcacionContraMariaDb` | V1/V3 se aplican contra un servidor real, no contra dobles. |
+| `elIndiceUniqueDeV3ImpideDuplicadosEnLaBase` | El `UNIQUE (id_empleado, fecha)` de V3 rechaza el duplicado aunque se saltee el servicio. |
 
-Además, la prueba de integración de `ServicioReportes` puede usar los DAO reales
-contra el contenedor para verificar el contrato completo, no solo el SQL aislado.
-Las pruebas de servicio con Mockito siguen cubriendo la validación de parámetros
-y el mapeo sin base.
+El bloque `@BeforeAll` fija `db.url`, `db.user` y `db.password` con la URL
+efímera del contenedor antes de que `Conexion` cargue sus constantes estáticas,
+configura Flyway con
+`Flyway.configure().dataSource(contenedor.getJdbcUrl(), ...)
+.locations("classpath:db/migration").load()` y ejecuta `migrate()` una sola vez.
+La clase limpia sus propios datos entre pruebas y restaura el hash SHA-256 demo
+para que la migración de credenciales sea repetible.
+
+`@Testcontainers(disabledWithoutDocker = true)` omite la suite cuando no hay
+Docker, de modo que el perfil sigue pasando en una máquina sin contenedores:
+**173 pruebas con Docker** (145 + 21 + 7) y **166 ejecutadas más 7 omitidas sin
+Docker**. Esos son los totales medidos en el commit final.
+
+### Separación de la conexión y fork de Failsafe
+
+`Conexion` resuelve `db.url`, `db.user` y `db.password` en constantes estáticas
+al cargar la clase. Eso funciona para H2 porque `H2TestDb` fija las propiedades
+antes de que `Conexion` se inicialice, pero no alcanza para convivir con
+Testcontainers en la misma JVM: la URL y el puerto se conocen recién cuando el
+contenedor arranca, y una clase H2 y una MariaDB pelearían por el mismo estado
+estático.
+
+La decisión de esta ola es **ejecutar la suite MariaDB en una JVM aparte** con
+`maven-failsafe-plugin`, ligado al perfil `integration` en las fases
+`integration-test` y `verify`. Failsafe la descubre por la convención `*IT` y la
+corre después de Surefire, con lo que `Conexion` se inicializa con las
+propiedades del contenedor y sin compartir fork con las pruebas H2. La
+alternativa de inyectar un `DataSource`/`FuenteConexion` en los DAO es más
+limpia, pero es un cambio transversal que se posterga como deuda; mientras
+`Conexion` siga siendo estático, el fork separado es el aislamiento correcto.
+
+La imagen y la versión están fijadas (`mariadb:11.4`), no en `latest`. Una
+actualización de MariaDB se prueba como cambio deliberado de la imagen, igual que
+una migración. No se depende de un puerto fijo del host: Testcontainers publica
+un puerto efímero y el contenedor se detiene con el cierre de la JVM.
 
 ### CI
 
 - El job de build por matriz (Java 21 y 25) sigue ejecutando `clean verify` sin
-  Docker: unitarias y, si el perfil no está activo, ninguna integración.
-- Un job de integración H2 ejecuta `verify -Pintegration` en pull requests y en
-  `main`; no necesita el servicio `mariadb` de GitHub Actions.
-- Un job de MariaDB real ejecuta `verify -Pmariadb` en `main` y, opcionalmente, en
-  una programación nocturna. Usa el Docker del runner de GitHub; no necesita el
-  bloque `services: mariadb` actual. Si se conserva ese servicio, debe ser para
-  una prueba de humo explícita, no para Testcontainers.
-- El job MariaDB publica los informes de Surefire/JaCoCo como artefactos y tiene
-  un tiempo límite mayor que el build rápido (contenedor + imagen + migraciones).
+  Docker: 145 pruebas unitarias, H2 y headless.
+- Un job de integración ejecuta `verify -Pintegration` y, al tener Docker el
+  runner, incluye la suite MariaDB real.
+- Un job dedicado, `integration-mariadb`, ejecuta `MariaDbAsistenciaIT` de forma
+  explícita para aislar el fallo de Testcontainers del resto del build.
+- CodeQL y la publicación de la release viven en workflows separados.
 
 ## Consecuencias
 
@@ -214,44 +169,38 @@ y el mapeo sin base.
   vistas, `TIMESTAMPDIFF`, `SUM(condición)`, charset y comportamiento del driver.
 - Las pruebas son reproducibles en la máquina local y en CI; no dependen de una
   base levantada a mano ni de un puerto fijo.
-- La suite MariaDB es explícita (`-Pmariadb`), así que su costo y su requisito de
-  Docker son visibles, no una sorpresa en cada build.
-- Los defectos de esquema y de SQL se detectan antes del despliegue; el resumen
-  de salidas faltantes tiene una prueba que fija la semántica correcta.
-- La separación por etiquetas permite ejecutar una clase o un método concreto sin
+- La suite MariaDB corre en una JVM aparte gracias a Failsafe y solo cuando el
+  perfil está activo; su costo y su requisito de Docker quedan visibles.
+- Los defectos de esquema y de SQL se detectan antes del despliegue; este mismo
+  commit encontró y corrigió dos aserciones de login que el endurecimiento v3
+  había dejado atrás.
+- La separación por etiquetas permite ejecutar la clase o un método concreto sin
   levantar toda la infraestructura.
 
 ### Negativas y riesgos
 
 - La verificación completa requiere Docker. Un equipo sin Docker Desktop, con
-  WSL mal configurado o con recursos insuficientes no puede correr la suite
-  MariaDB, y el CI depende de que el runner tenga Docker.
-- El arranque del contenedor y la descarga de la imagen suman entre decenas de
-  segundos y varios minutos la primera vez; el build completo es más lento y
-  consume más minutos de CI.
+  WSL mal configurado o con recursos insuficientes corre 166 pruebas y omite las
+  7 de MariaDB.
+- El arranque del contenedor y la descarga de la imagen suman decenas de segundos
+  la primera vez; el build completo es más lento y consume más minutos de CI.
 - Testcontainers puede fallar por problemas del daemon, límites de memoria,
   imágenes no cacheadas o puertos, y esos fallos se confunden con fallos de la
   aplicación si no se distingue infraestructura de aserción.
 - Mantener dos esquemas de prueba (H2 y MariaDB) duplica el mantenimiento. Si H2
   se queda atrás, da una falsa sensación de cobertura; hay que revisar qué prueba
   pertenece a cada nivel.
-- La inyección de `DataSource`/`FuenteConexion` es un cambio transversal en los
-  DAO y en `Conexion`; si no se hace, el aislamiento por fork agrega tiempo de JVM
-  y depende del orden de carga de clases.
-- Las pruebas que comparten un contenedor necesitan limpieza cuidadosa; una fuga
-  de datos entre clases produce fallos intermitentes y difíciles de reproducir.
+- `Conexion` sigue siendo estático: el aislamiento depende del fork de Failsafe y
+  no de inyección explícita. Es deuda técnica aceptada y documentada.
 - La cobertura agregada de JaCoCo mezcla ejecuciones de H2 y MariaDB; hay que
   revisar que los perfiles no oculten líneas no cubiertas.
-- El CI actual tiene un job de integración con un servicio MariaDB; migrarlo a
-  Testcontainers exige cambiar el workflow y validar que el runner permita Docker
-  (en GitHub Actions, sí; en otros entornos, puede no estar disponible).
 - Testcontainers no prueba la interfaz Swing real ni la latencia de una red
   corporativa; sigue siendo una prueba de base de datos y JDBC, no de extremo a
   extremo.
 
 ## Alternativas descartadas
 
-- **Solo H2:** es el estado actual y ya mostró que no detecta diferencias de
+- **Solo H2:** es el estado anterior y ya mostró que no detecta diferencias de
   MariaDB. Sirve para el ciclo rápido, no como única verificación.
 - **Solo MariaDB real:** da la máxima fidelidad, pero obliga a Docker en cada
   `test` y frena la iteración de reglas que no necesitan base. Además, un fallo de

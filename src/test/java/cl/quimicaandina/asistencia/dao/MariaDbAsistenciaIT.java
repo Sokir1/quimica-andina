@@ -43,10 +43,12 @@ import org.testcontainers.junit.jupiter.Testcontainers;
  * específicas del motor (ENUM, CHECK, UNIQUE, vistas y TIME).</p>
  *
  * <p>Está etiquetada como {@code integration} y queda excluida del ciclo corto;
- * se ejecuta con {@code ./mvnw verify -Pintegration -Dtest=MariaDbAsistenciaIT}.
- * Si no hay Docker disponible, Testcontainers omite la clase en lugar de
- * fallar. Las propiedades {@code db.*} se fijan antes de que {@link Conexion}
- * cargue sus constantes estáticas, igual que hace la prueba de H2.</p>
+ * el perfil {@code integration} la ejecuta con Failsafe en una JVM aparte
+ * ({@code ./mvnw verify -Pintegration}), porque {@link Conexion} fija la URL al
+ * cargar la clase. Si no hay Docker disponible, Testcontainers omite la clase en
+ * lugar de fallar. Las propiedades {@code db.*} se fijan antes de que
+ * {@link Conexion} cargue sus constantes estáticas, igual que hace la prueba de
+ * H2.</p>
  */
 @Tag("integration")
 @Testcontainers(disabledWithoutDocker = true)
@@ -213,12 +215,15 @@ class MariaDbAsistenciaIT {
         Empleado segundaSesion = servicioUsuarios.autenticar(CORREO_ADMIN, CLAVE_DEMO);
         assertThat(segundaSesion.getClave()).isEqualTo(claveMigrada);
 
+        // Endurecimiento v3: clave incorrecta y correo inexistente devuelven el
+        // mismo mensaje genérico, de modo que la respuesta no permite enumerar
+        // cuentas.
         assertThatThrownBy(() -> servicioUsuarios.autenticar(CORREO_ADMIN, "clave-incorrecta"))
                 .isInstanceOf(ExcepcionNegocio.class)
-                .hasMessageContaining("clave es incorrecta");
+                .hasMessage(ServicioUsuarios.MENSAJE_AUTENTICACION_GENERICO);
         assertThatThrownBy(() -> servicioUsuarios.autenticar("nadie@example.com", CLAVE_DEMO))
                 .isInstanceOf(ExcepcionNegocio.class)
-                .hasMessageContaining("no esta registrado");
+                .hasMessage(ServicioUsuarios.MENSAJE_AUTENTICACION_GENERICO);
     }
 
     @Test
@@ -257,9 +262,10 @@ class MariaDbAsistenciaIT {
 
         servicioUsuarios.eliminarEmpleado(id);
         assertThat(empleadoDao.buscarPorCorreo(CORREO_NUEVO).isActivo()).isFalse();
+        // El usuario desactivado tampoco revela su estado: mismo mensaje genérico.
         assertThatThrownBy(() -> servicioUsuarios.autenticar(CORREO_NUEVO, "clave-it-123"))
                 .isInstanceOf(ExcepcionNegocio.class)
-                .hasMessageContaining("desactivado");
+                .hasMessage(ServicioUsuarios.MENSAJE_AUTENTICACION_GENERICO);
     }
 
     // ------------------------------------------------------------------

@@ -188,10 +188,10 @@ Las pruebas de integración están etiquetadas con `integration` y se excluyen p
 .\mvnw.cmd verify -Pintegration
 ```
 
-El perfil `integration` quita esa exclusión y suma las 21 pruebas de DAO contra H2 en modo MySQL, para un total de **166 pruebas**. La suite `MariaDbAsistenciaIT` (8 pruebas) valida Flyway V1..V6, los DAO JDBC, la migración de contraseñas a PBKDF2 y las restricciones reales contra **MariaDB 11.4** con Testcontainers; se ejecuta en el job de CI dedicado `integration-mariadb` y en local requiere Docker:
+El perfil `integration` quita esa exclusión y suma las 21 pruebas de DAO contra H2 en modo MySQL y las 7 de `MariaDbAsistenciaIT` contra **MariaDB 11.4** real con Testcontainers, para un total de **173 pruebas**. La suite MariaDB corre en una JVM aparte con Failsafe: aplica Flyway V1..V6 y valida los DAO JDBC, la migración de contraseñas a PBKDF2 y las restricciones reales. Sin Docker se omite (`@Testcontainers(disabledWithoutDocker = true)`) y el perfil sigue pasando con las 166 restantes.
 
 ```powershell
-.\mvnw.cmd verify -Pintegration -Dtest=MariaDbAsistenciaIT
+.\mvnw.cmd verify -Pintegration
 ```
 
 Las pruebas de componentes cubren los paneles, los badges, el exportador CSV, el panel de mensajes y el contrato asincrónico de `TareasUI`; `ArchitectureRulesTest` fija las reglas de dependencia entre capas y `PasswordSecurityTest` el contrato PBKDF2. Las ventanas completas se validan con las capturas headless de `Capturas`. El detalle está en [docs/PRUEBAS.md](docs/PRUEBAS.md).

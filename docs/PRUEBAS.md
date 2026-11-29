@@ -38,12 +38,14 @@ requiere Docker.
 | `PasswordSecurityTest` | Unitaria (sin mocks) | 12 | Contrato PBKDF2, sal e iteraciones, hashes heredados y formatos inválidos |
 | `RegistroDaoJdbcTest` | Integración (`@Tag("integration")`) | 10 | Mapeo JDBC real contra H2 en modo MySQL, incluida la consulta parametrizada |
 | `TurnoDaoJdbcTest` | Integración (`@Tag("integration")`) | 3 | Turno asignado al empleado mediante JOIN |
-| **Total** | | **166** | 145 en el ciclo corto + 21 con `-Pintegration` |
+| `MariaDbAsistenciaIT` | Integración real (Testcontainers + Failsafe) | 7 | Flyway V1..V6, datos demo, login PBKDF2, DAO y restricciones en MariaDB 11.4 |
+| **Total** | | **173** | 145 en el ciclo corto + 21 H2 + 7 MariaDB con `-Pintegration` |
 
-Fuera de ese total, `MariaDbAsistenciaIT` suma 8 pruebas de integración real con
-Testcontainers y MariaDB 11.4 (Flyway V1..V6, DAO, vistas y restricciones). Se
-ejecuta con `.\mvnw.cmd verify -Pintegration -Dtest=MariaDbAsistenciaIT` y en el
-job de CI dedicado.
+La suite `MariaDbAsistenciaIT` suma 7 pruebas de integración real con
+Testcontainers y MariaDB 11.4 (Flyway V1..V6, DAO, vistas y restricciones). El
+perfil `integration` la ejecuta en un fork de Failsafe, en una JVM aparte, porque
+`Conexion` fija su URL al cargar la clase. Sin Docker la clase se omite
+(`@Testcontainers(disabledWithoutDocker = true)`) y el perfil ejecuta 166 pruebas.
 
 ## `ServicioAsistenciaTest`
 
@@ -230,7 +232,7 @@ inexistente devuelve `null` y que `listarTodos` respeta el orden.
 # Ciclo corto: pruebas unitarias, H2 y de componentes headless (145 tests)
 .\mvnw.cmd -B test
 
-# Todas las pruebas, incluidas las 21 de integración H2 (166 tests)
+# Todas las pruebas: 173 (145 del ciclo corto + 21 H2 + 7 MariaDB 11.4)
 .\mvnw.cmd -B test -Pintegration
 
 # Una clase o un método concreto
@@ -245,9 +247,10 @@ La salida esperada del ciclo corto termina así:
 [INFO] BUILD SUCCESS
 ```
 
-Con `-Pintegration` el conteo sube a 166. `.\mvnw.cmd -B verify` agrega el
-informe de cobertura JaCoCo en `target/site/jacoco/index.html` y el análisis de
-SpotBugs.
+Con `-Pintegration` el conteo sube a 173: 166 con Surefire y 7 con Failsafe. Si
+no hay Docker, las 7 de MariaDB se omiten y quedan 166. `.\mvnw.cmd -B verify`
+agrega el informe de cobertura JaCoCo en `target/site/jacoco/index.html` y el
+análisis de SpotBugs.
 
 ## Qué NO está cubierto y por qué
 
@@ -273,10 +276,11 @@ SpotBugs.
 - **Vistas SQL y migraciones Flyway**: el esquema H2 replica las tablas, las tres
   vistas y las restricciones, pero no aplica las migraciones MariaDB;
   `MariaDbAsistenciaIT` es quien ejecuta Flyway real.
-- **MariaDB real y Testcontainers**: `MariaDbAsistenciaIT`, etiquetada aparte y
-  ejecutada por el job `integration-mariadb`, aplica Flyway V1..V6 y valida los
-  DAO, las vistas y las restricciones contra MariaDB 11.4 real; requiere Docker
-  y no forma parte de `mvn test -Pintegration`.
+- **MariaDB real y Testcontainers**: `MariaDbAsistenciaIT` se ejecuta dentro de
+  `verify -Pintegration` mediante Failsafe (JVM aparte) y también en el job
+  dedicado `integration-mariadb`; aplica Flyway V1..V6 y valida los DAO, las
+  vistas y las restricciones contra MariaDB 11.4 real. Requiere Docker; sin él la
+  clase se omite.
 
 ## Discrepancias encontradas en la lógica
 

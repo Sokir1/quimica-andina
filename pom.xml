@@ -34,6 +34,7 @@
         <maven.compiler.plugin.version>3.14.1</maven.compiler.plugin.version>
         <maven.resources.plugin.version>3.3.1</maven.resources.plugin.version>
         <maven.surefire.plugin.version>3.5.6</maven.surefire.plugin.version>
+        <maven.failsafe.plugin.version>3.5.6</maven.failsafe.plugin.version>
         <maven.jar.plugin.version>3.4.2</maven.jar.plugin.version>
         <maven.shade.plugin.version>3.6.2</maven.shade.plugin.version>
         <jacoco.plugin.version>0.8.16</jacoco.plugin.version>
@@ -264,6 +265,34 @@
             <properties>
                 <grupos.excluidos></grupos.excluidos>
             </properties>
+            <build>
+                <plugins>
+                    <!--
+                        La suite MariaDB 11.4 (MariaDbAsistenciaIT) se ejecuta en
+                        una JVM aparte: Conexion lee db.url una sola vez al cargar
+                        la clase, así que no puede compartir fork con las pruebas
+                        H2. Failsafe la corre en el ciclo verify dentro del perfil
+                        y la omite cuando no hay Docker (@Testcontainers).
+                    -->
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-failsafe-plugin</artifactId>
+                        <version>${maven.failsafe.plugin.version}</version>
+                        <configuration>
+                            <excludedGroups>${grupos.excluidos}</excludedGroups>
+                            <argLine>@{argLine} -Dfile.encoding=UTF-8 -Djava.awt.headless=true</argLine>
+                        </configuration>
+                        <executions>
+                            <execution>
+                                <goals>
+                                    <goal>integration-test</goal>
+                                    <goal>verify</goal>
+                                </goals>
+                            </execution>
+                        </executions>
+                    </plugin>
+                </plugins>
+            </build>
         </profile>
     </profiles>
 </project>

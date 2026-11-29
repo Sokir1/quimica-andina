@@ -21,9 +21,10 @@ y el versionado sigue [Semantic Versioning](https://semver.org/lang/es/).
   cuando el empleado no tiene turno.
 - Calendario de feriados: tabla `feriado` en la migración V5, modelo, DAO JDBC y
   rechazo explícito de marcaciones en fechas feriadas.
-- Suite `MariaDbAsistenciaIT` (8 pruebas) que aplica Flyway V1..V6 sobre
+- Suite `MariaDbAsistenciaIT` (7 pruebas) que aplica Flyway V1..V6 sobre
   **MariaDB 11.4 real** con Testcontainers y valida los DAO JDBC, la migración de
   contraseñas a PBKDF2, las vistas de reporte y las restricciones UNIQUE/FK/CHECK.
+  El perfil `integration` la ejecuta con Failsafe en una JVM aparte.
 - Job de integración `integration-mariadb` en GitHub Actions para ejecutar
   `MariaDbAsistenciaIT` sin depender del servicio MariaDB del job principal.
 - ADR [0006](docs/adr/0006-reglas-por-turno-y-calendario-feriados.md),
@@ -91,8 +92,8 @@ y el versionado sigue [Semantic Versioning](https://semver.org/lang/es/).
   comprobaciones de UNIQUE, FK, CHECK y del snapshot.
 - Los README, `docs/ARCHITECTURE.md` y `docs/PRUEBAS.md` reflejan el estado
   integrado de Wave 2: 145 pruebas en el ciclo corto (unitarias, H2 y UI
-  headless), 166 con el perfil `integration`, 8 de Testcontainers y enlaces a los
-  ADR 0006–0009 y al runbook.
+  headless) y 173 con el perfil `integration` (145 + 21 H2 + 7 Testcontainers),
+  con enlaces a los ADR 0006–0009 y al runbook.
 - El build pasa de `javac` manual a Maven Wrapper con Java 21, fat jar
   ejecutable, JaCoCo y SpotBugs.
 - La integración continua deja de compilar a mano y usa `./mvnw clean verify`

@@ -357,9 +357,10 @@ La salida anterior o igual a la entrada también bloquea, aunque no tenga un có
 
 **Verificación actual (Wave 2):** `.\mvnw.cmd -B clean verify` ejecuta **145 pruebas**
 del ciclo corto (unitarias, H2 y UI headless) y empaqueta el fat jar con JaCoCo y
-SpotBugs. `.\mvnw.cmd -B test -Pintegration "-Dtest=!MariaDbAsistenciaIT"` suma 21
-pruebas de DAO contra H2 para un total de **166 pruebas**. `MariaDbAsistenciaIT` agrega
-8 pruebas separadas con Testcontainers contra MariaDB 11.4 real.
+SpotBugs. `.\mvnw.cmd -B verify -Pintegration` suma **21 pruebas de DAO contra H2**
+y **7 pruebas de `MariaDbAsistenciaIT`** con Testcontainers contra MariaDB 11.4 real
+(en un fork de Failsafe), para un total de **173 pruebas**. Sin Docker, la suite
+MariaDB se omite y el perfil ejecuta 166.
 
 **Corto plazo:** semántica de inasistencias y porcentaje, auditoría de correcciones de marcas y cambios de catálogos.
 
