@@ -10,6 +10,20 @@ Aplicación de escritorio en Java Swing para registrar la entrada y la salida de
 
 > Proyecto de portafolio con datos ficticios. Las cuentas, RUN y registros incluidos en `database/schema-demo.sql` no corresponden a personas reales.
 
+## Capturas
+
+| Inicio de sesión | Portal del trabajador |
+| --- | --- |
+| ![Inicio de sesión](docs/screenshots/login.png) | ![Portal del trabajador](docs/screenshots/trabajador.png) |
+
+| Administración · Empleados | Administración · Registros |
+| --- | --- |
+| ![Administración de empleados](docs/screenshots/admin-empleados.png) | ![Registros de asistencia](docs/screenshots/admin-registros.png) |
+
+![Inicio de sesión en tema oscuro](docs/screenshots/login-oscuro.png)
+
+Las imágenes se generan con `cl.quimicaandina.asistencia.ui.Capturas` en modo headless, a partir de los paneles de contenido y datos de demostración.
+
 ## Qué resuelve
 
 El sistema reemplaza la planilla de asistencia manual por un flujo con reglas explícitas. Cada trabajador inicia sesión con su correo, marca su entrada y su salida, y el sistema decide el estado de cada marca. El área de Recursos Humanos administra a las personas, sus áreas, sus turnos y consulta reportes.
