@@ -161,7 +161,7 @@ Cubrí al menos el valor anterior, el valor exacto y el valor posterior al lími
 - Agregá la regla a la tabla de validaciones de [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 - Si la persona usuaria ve un estado o mensaje nuevo, actualizá [docs/GUIA-USUARIO.md](docs/GUIA-USUARIO.md).
 - Si la decisión cambia la arquitectura o el modelo, agregá un ADR en [docs/adr/](docs/adr/) y enlazalo desde la arquitectura.
-- Si la regla requiere una columna, tabla o restricción nueva, agregá una migración en `database/migrations/` y actualizá `database/schema-demo.sql`. No edites una migración ya aplicada.
+- Si la regla requiere una columna, tabla o restricción nueva, agregá una migración `V<n>__descripcion.sql` en `database/migrations/`, sincronizá la copia de `src/main/resources/db/migration/` con `.\scripts\migrate.ps1` y actualizá `database/schema-demo.sql`. No edites una migración ya aplicada. La política completa está en [docs/BASE-DE-DATOS.md](docs/BASE-DE-DATOS.md#8-política-de-cambios-de-esquema).
 
 ### 5. Verificá
 

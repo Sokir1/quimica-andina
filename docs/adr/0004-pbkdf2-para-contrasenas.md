@@ -62,4 +62,4 @@ La política de longitud mínima (6 caracteres) se valida en `ServicioUsuarios` 
 - [Arquitectura](../ARCHITECTURE.md)
 - [PasswordUtil](../../src/main/java/cl/quimicaandina/asistencia/util/PasswordUtil.java)
 - [HashUtil](../../src/main/java/cl/quimicaandina/asistencia/util/HashUtil.java)
-- [Migración 001](../../database/migrations/001_password_length.sql)
+- [Migración V2 · password length](../../database/migrations/V2__password_length.sql)

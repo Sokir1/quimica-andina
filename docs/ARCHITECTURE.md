@@ -31,7 +31,7 @@ El sistema asume una sola empresa, una base `sistema_asistencia` y conectividad 
 
 ## 2. Contenedores
 
-Hay dos contenedores desplegables: la aplicación de escritorio (Java 21, Swing, JDBC, fat jar) y la base de datos (MariaDB 11, InnoDB, `utf8mb4`). El esquema y los datos demo se distribuyen en `database/schema-demo.sql`; `database/migrations/001_password_length.sql` existe para bases históricas con `empleado.clave` corta.
+Hay dos contenedores desplegables: la aplicación de escritorio (Java 21, Swing, JDBC, fat jar) y la base de datos (MariaDB 11, InnoDB, `utf8mb4`). El esquema se versiona en `database/migrations/V1..V4` y se aplica con Flyway; `database/schema-demo.sql` es el snapshot completo para importación manual. El entorno local de MariaDB se levanta con `docker compose up -d db` y el detalle operativo está en [BASE-DE-DATOS.md](BASE-DE-DATOS.md).
 
 ```mermaid
 flowchart TB
@@ -296,7 +296,7 @@ La salida anterior o igual a la entrada también bloquea, aunque no tenga un có
 | 6 | **Sin auditoría** | No se sabe quién creó, modificó o desactivó un empleado, ni quién corrigió una marca. | Columnas de auditoría y tabla de eventos administrativos. |
 | 7 | **Contraseñas y sesión** | Clave mínima de 6; sin bloqueo por intentos, autoservicio ni expiración. | Política más estricta, bloqueo temporal y recuperación administrada. |
 | 8 | **Calendario incompleto** | Sin feriados, permisos, vacaciones, turnos nocturnos ni horas extra. | Modelar calendario y ausencias antes de ampliar reportes. |
-| 9 | **Migraciones en evolución** | Conviven un snapshot y migraciones sueltas; falta una política única. | Consolidar migraciones versionadas por instalación. |
+| 9 | **Snapshot generado a mano** | Las migraciones versionadas ya son la fuente de verdad, pero `database/schema-demo.sql` se regenera concatenando archivos y no hay una tarea de CI que detecte si quedó desactualizado. | Script de regeneración y verificación de hashes en CI; ver [BASE-DE-DATOS.md](BASE-DE-DATOS.md#8-política-de-cambios-de-esquema). |
 | 10 | **Código y comentarios heredados** | `PruebaHumo` es manual; `EmpleadoDao.autenticar` y comentarios describen el SHA-256 anterior; la clave de `Empleado` se documenta como SHA-256 aunque el flujo real es PBKDF2. | Retirar código muerto y actualizar comentarios al consolidar JUnit. |
 | 11 | **Cobertura de UI e integración** | No hay pruebas de Swing; H2 no garantiza el comportamiento exacto de MariaDB. | Pruebas de componentes y Testcontainers contra MariaDB real. |
 | 12 | **Nomenclatura** | Tablas singulares en español frente a “usuarios”, “áreas” y “registros” del caso. | Documentar el mapeo; renombrar solo con migración. |
@@ -312,6 +312,6 @@ La salida anterior o igual a la entrada también bloquea, aunque no tenga un có
 ## 8. Referencias
 
 - [README](../README.md) · [Guía de usuario](GUIA-USUARIO.md) · [Contribución](../CONTRIBUTING.md)
-- [Esquema de demostración](../database/schema-demo.sql) · [Migración 001](../database/migrations/001_password_length.sql)
+- [Esquema de demostración](../database/schema-demo.sql) · [Base de datos y migraciones](BASE-DE-DATOS.md) · [Migración V2](../database/migrations/V2__password_length.sql)
 - [ServicioAsistencia](../src/main/java/cl/quimicaandina/asistencia/servicio/ServicioAsistencia.java) · [ServicioUsuarios](../src/main/java/cl/quimicaandina/asistencia/servicio/ServicioUsuarios.java)
 - [PasswordUtil](../src/main/java/cl/quimicaandina/asistencia/util/PasswordUtil.java)
