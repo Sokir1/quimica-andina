@@ -5,6 +5,7 @@
 ![MariaDB 11](https://img.shields.io/badge/database-MariaDB%2011-003545?logo=mariadb&logoColor=white)
 ![Swing](https://img.shields.io/badge/UI-Swing-315c45)
 [![CI](https://github.com/Sokir1/quimica-andina/actions/workflows/ci.yml/badge.svg)](https://github.com/Sokir1/quimica-andina/actions/workflows/ci.yml)
+![Licencia MIT](https://img.shields.io/badge/licencia-MIT-3c873a)
 
 Aplicación de escritorio en Java Swing para registrar la entrada y la salida del personal de Química Andina y consultar atrasos, salidas anticipadas e inasistencias sobre MariaDB.
 
@@ -225,3 +226,10 @@ Las decisiones de arquitectura están registradas como ADR:
 - [Base de datos: Docker, migraciones y diccionario](docs/BASE-DE-DATOS.md)
 - [Guía de usuario](docs/GUIA-USUARIO.md)
 - [Cómo contribuir](CONTRIBUTING.md)
+
+## Licencia
+
+Distribuido bajo licencia [MIT](LICENSE). Las capturas y los datos de demostración
+son ficticios; no incluyen información de personas reales.
+
+Autor: [Sokir1](https://github.com/Sokir1).
