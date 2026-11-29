@@ -4,6 +4,7 @@ import cl.quimicaandina.asistencia.modelo.Area;
 import cl.quimicaandina.asistencia.modelo.Empleado;
 import cl.quimicaandina.asistencia.modelo.Turno;
 import cl.quimicaandina.asistencia.servicio.ExcepcionNegocio;
+import cl.quimicaandina.asistencia.servicio.ServicioUsuarios;
 import java.awt.BorderLayout;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
@@ -52,7 +53,7 @@ final class DialogoEmpleado extends JDialog {
     private static final long serialVersionUID = 1L;
     private static final Pattern PATRON_CORREO =
             Pattern.compile("^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$");
-    private static final int LARGO_MINIMO_CLAVE = 6;
+    private static final int LARGO_MINIMO_CLAVE = ServicioUsuarios.LARGO_MINIMO_CLAVE;
 
     private final boolean creacion;
     private final Empleado original;

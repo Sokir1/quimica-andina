@@ -1,7 +1,7 @@
 -- =====================================================================
 -- SNAPSHOT del esquema final · Sistema de asistencia Química Andina
 --
--- GENERADO a partir de database/migrations/V1..V4. No editar a mano:
+-- GENERADO a partir de database/migrations. No editar a mano:
 -- los cambios se hacen en una migración nueva y luego se regenera este
 -- archivo. Flyway NO usa este snapshot; es solo para importar la base
 -- completa en herramientas como DBeaver o HeidiSQL.
@@ -303,3 +303,22 @@ VALUES
   (25, '90.000.025-1', 'Cristóbal', 'Sandoval', 'empleado24@example.com',
    '51459c23ca91ebce271449dd8b5c26751c99039c2ae4c628067898ca0e104039',
    NULL, 'Secretario Administrativo', '2019-11-14', 4, 3, 'EMPLEADO', 1);
+
+-- =====================================================================
+-- V6 · Auditoría de eventos de acceso y administración
+--
+-- Registra quién inició sesión (o lo intentó) y quién creó, modificó o
+-- desactivó un trabajador. No guarda contraseñas ni hashes: el detalle es
+-- texto descriptivo y la aplicación lo recorta a las longitudes de columna.
+--
+-- Es una tabla append-only desde la aplicación: no se actualiza ni se borra
+-- desde el código. La fecha la asigna la base con CURRENT_TIMESTAMP.
+-- =====================================================================
+
+CREATE TABLE auditoria_evento (
+  id        BIGINT AUTO_INCREMENT PRIMARY KEY,
+  actor     VARCHAR(120) NOT NULL,
+  accion    VARCHAR(60)  NOT NULL,
+  detalle   VARCHAR(500) NULL,
+  creado_en TIMESTAMP    DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

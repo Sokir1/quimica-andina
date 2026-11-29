@@ -25,6 +25,21 @@ y el versionado sigue [Semantic Versioning](https://semver.org/lang/es/).
 - Documentación de arquitectura, ADRs, guía de usuario y guía de contribución.
 - Infraestructura de pruebas declarada en el `pom.xml`: JUnit 5, Mockito,
   AssertJ, H2, Testcontainers y perfil `integration`.
+- `ServicioReportes` con métodos tipados, filtros opcionales de fecha y
+  `PreparedStatement`; el resumen corrige el `LEFT JOIN` que contaba a empleados
+  sin registros como salidas sin marcar.
+- Migración `V6__auditoria_eventos.sql`, `AuditoriaDao`, `AuditoriaDaoJdbc` y
+  `ServicioAuditoria`; se registran accesos y altas, modificaciones o
+  desactivaciones de empleados.
+- Pruebas de `ServicioReportes`, `ServicioAuditoria` y del endurecimiento de
+  `ServicioUsuarios`, incluida una base H2 para el caso del `LEFT JOIN`.
+
+### Seguridad
+
+- Mensaje genérico de login para evitar la enumeración de correos.
+- Bloqueo en memoria de cinco intentos fallidos por quince minutos, con `Clock`
+  inyectable.
+- Política de clave mínima de ocho caracteres en altas y cambios.
 
 ### Cambiado
 
@@ -34,6 +49,9 @@ y el versionado sigue [Semantic Versioning](https://semver.org/lang/es/).
   en la matriz de Java.
 - El README y la guía de contribución describen el flujo Maven, los comandos de
   verificación y el formato de commits.
+- La UI de reportes ya no arma SQL: `VentanaAdmin` consume `ServicioReportes`.
+- Se retiraron `PruebaHumo` y `EmpleadoDao.autenticar`, y los comentarios de
+  `Empleado`/`EmpleadoDao` describen PBKDF2 y la migración del SHA-256 heredado.
 
 ## [1.0.0] - 2026-10-04
 

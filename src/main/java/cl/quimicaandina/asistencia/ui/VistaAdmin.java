@@ -1,11 +1,11 @@
 package cl.quimicaandina.asistencia.ui;
 
-import cl.quimicaandina.asistencia.dao.RegistroDao;
-import cl.quimicaandina.asistencia.dao.RegistroDaoJdbc;
 import cl.quimicaandina.asistencia.dao.ResultadoTabla;
 import cl.quimicaandina.asistencia.modelo.Area;
 import cl.quimicaandina.asistencia.modelo.Empleado;
 import cl.quimicaandina.asistencia.modelo.Turno;
+import cl.quimicaandina.asistencia.servicio.ReporteTabla;
+import cl.quimicaandina.asistencia.servicio.ServicioReportes;
 import cl.quimicaandina.asistencia.servicio.ServicioUsuarios;
 import java.awt.BorderLayout;
 import java.awt.Color;
@@ -59,53 +59,16 @@ final class VistaAdmin extends JPanel {
     private static final DateTimeFormatter FORMATO_HORA = DateTimeFormatter.ofPattern("HH:mm");
     private static final DateTimeFormatter FORMATO_FECHA = DateTimeFormatter.ofPattern("yyyy-MM-dd");
 
-    private static final String SQL_ATRASOS = "SELECT * FROM vw_reporte_atrasos";
-    private static final String SQL_SALIDAS_ANTICIPADAS =
-            "SELECT * FROM vw_reporte_salidas_anticipadas";
-    private static final String SQL_INASISTENCIAS =
-            "SELECT e.run AS RUN, CONCAT(e.nombres, ' ', e.apellidos) AS Empleado, "
-            + "d.fecha AS Fecha_faltante "
-            + "FROM empleado e "
-            + "CROSS JOIN (SELECT DISTINCT fecha FROM registro_asistencia) d "
-            + "LEFT JOIN registro_asistencia r "
-            + "ON r.id_empleado = e.id_empleado AND r.fecha = d.fecha "
-            + "WHERE e.activo = 1 AND r.id_registro IS NULL "
-            + "ORDER BY Empleado, d.fecha";
-    private static final String SQL_RESUMEN =
-            "SELECT v.*, "
-            + "ROUND(v.dias_registrados * 100 / "
-            + "NULLIF((SELECT COUNT(DISTINCT fecha) FROM registro_asistencia), 0), 1) "
-            + "AS porcentaje_asistencia, "
-            + "COALESCE((SELECT SUM(TIMESTAMPDIFF(MINUTE, t.hora_entrada, r.hora_entrada)) "
-            + "FROM registro_asistencia r "
-            + "JOIN empleado e2 ON e2.id_empleado = r.id_empleado "
-            + "JOIN turno t ON t.id_turno = e2.id_turno "
-            + "WHERE r.id_empleado = v.id_empleado AND r.estado_entrada = 'ATRASADA'), 0) "
-            + "AS minutos_atraso_acumulados "
-            + "FROM vw_resumen_asistencia v "
-            + "ORDER BY porcentaje_asistencia ASC, v.empleado";
-    private static final String SQL_REGISTROS =
-            "SELECT r.fecha AS Fecha, e.run AS RUN, "
-            + "CONCAT(e.nombres, ' ', e.apellidos) AS Empleado, "
-            + "r.hora_entrada AS Entrada, r.hora_salida AS Salida, "
-            + "r.estado_entrada AS Estado_entrada, r.estado_salida AS Estado_salida "
-            + "FROM registro_asistencia r "
-            + "JOIN empleado e ON e.id_empleado = r.id_empleado "
-            + "WHERE r.fecha BETWEEN '%s' AND '%s' "
-            + "ORDER BY r.fecha DESC, e.apellidos, e.nombres";
-
     private enum Reporte {
-        ATRASOS("admin.reportes.atrasos", SQL_ATRASOS),
-        SALIDAS("admin.reportes.salidas", SQL_SALIDAS_ANTICIPADAS),
-        INASISTENCIAS("admin.reportes.inasistencias", SQL_INASISTENCIAS),
-        RESUMEN("admin.reportes.resumen", SQL_RESUMEN);
+        ATRASOS("admin.reportes.atrasos"),
+        SALIDAS("admin.reportes.salidas"),
+        INASISTENCIAS("admin.reportes.inasistencias"),
+        RESUMEN("admin.reportes.resumen");
 
         private final String clave;
-        private final String sql;
 
-        Reporte(String clave, String sql) {
+        Reporte(String clave) {
             this.clave = clave;
-            this.sql = sql;
         }
 
         @Override
@@ -119,7 +82,7 @@ final class VistaAdmin extends JPanel {
     private final Runnable alAlternarTema;
     private final boolean modoDemo;
     private final ServicioUsuarios servicioUsuarios = new ServicioUsuarios();
-    private final transient RegistroDao registroDao = new RegistroDaoJdbc();
+    private final transient ServicioReportes servicioReportes = new ServicioReportes();
 
     private final JTabbedPane pestanas = new JTabbedPane();
     private final JTable tablaEmpleados = new JTable();
@@ -498,7 +461,8 @@ final class VistaAdmin extends JPanel {
         }
         DialogoEmpleado dialogo = new DialogoEmpleado(
                 SwingUtilities.getWindowAncestor(this), null, areas, turnos, true,
-                (empleado, clave) -> servicioUsuarios.crearEmpleado(empleado, clave));
+                (empleado, clave) -> servicioUsuarios.crearEmpleado(
+                        empleado, clave, administrador.getCorreo()));
         dialogo.setVisible(true);
         if (dialogo.isGuardado()) {
             cargarEmpleados();
@@ -516,7 +480,8 @@ final class VistaAdmin extends JPanel {
         }
         DialogoEmpleado dialogo = new DialogoEmpleado(
                 SwingUtilities.getWindowAncestor(this), seleccionado, areas, turnos, false,
-                (empleado, clave) -> servicioUsuarios.modificarEmpleado(empleado, clave));
+                (empleado, clave) -> servicioUsuarios.modificarEmpleado(
+                        empleado, clave, administrador.getCorreo()));
         dialogo.setVisible(true);
         if (dialogo.isGuardado()) {
             cargarEmpleados();
@@ -541,7 +506,8 @@ final class VistaAdmin extends JPanel {
             return;
         }
         try {
-            servicioUsuarios.eliminarEmpleado(seleccionado.getIdEmpleado());
+            servicioUsuarios.eliminarEmpleado(seleccionado.getIdEmpleado(),
+                    administrador.getCorreo());
             cargarEmpleados();
             mostrarEstado(PanelMensaje.Tipo.EXITO, Textos.t("admin.empleados.eliminado"));
         } catch (RuntimeException e) {
@@ -779,11 +745,11 @@ final class VistaAdmin extends JPanel {
             return;
         }
         try {
-            String sql = String.format(Locale.ROOT, SQL_REGISTROS, desde, hasta);
-            ResultadoTabla resultado = registroDao.consultaTabla(sql);
-            llenarTabla(tablaRegistros, resultado);
+            ReporteTabla<ServicioReportes.RegistroDia> resultado =
+                    servicioReportes.registros(desde, hasta);
+            llenarTabla(tablaRegistros, resultado.aResultadoTabla());
             contadorRegistros.setText(Textos.t("admin.registros.contador",
-                    resultado.getFilas().size()));
+                    resultado.filas().size()));
         } catch (RuntimeException e) {
             ErroresUI.registrar(e);
             mostrarEstado(PanelMensaje.Tipo.ERROR, Textos.t("admin.registros.error"));
@@ -867,7 +833,13 @@ final class VistaAdmin extends JPanel {
             return;
         }
         try {
-            ResultadoTabla resultado = registroDao.consultaTabla(reporte.sql);
+            ResultadoTabla resultado = switch (reporte) {
+                case ATRASOS -> servicioReportes.atrasos(null, null).aResultadoTabla();
+                case SALIDAS -> servicioReportes.salidasAnticipadas(null, null).aResultadoTabla();
+                case INASISTENCIAS ->
+                        servicioReportes.inasistencias(null, null).aResultadoTabla();
+                case RESUMEN -> servicioReportes.resumen(null, null).aResultadoTabla();
+            };
             llenarTabla(tablaReportes, resultado);
             contadorReportes.setText(Textos.t("admin.reportes.contador",
                     resultado.getFilas().size()));

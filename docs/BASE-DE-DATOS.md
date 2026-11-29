@@ -18,7 +18,7 @@ edita a mano.
 | `database/migrations/V*.sql` | Original editable. Historial ordenado e inmutable una vez aplicado. |
 | `src/main/resources/db/migration/V*.sql` | Copia que Maven empaqueta en `target/classes` y en el fat jar. La sincroniza `scripts/migrate.ps1`. |
 | `src/main/java/.../db/Migrador.java` | Ejecuta Flyway contra `classpath:db/migration` usando `DB_URL`, `DB_USER` y `DB_PASSWORD`. |
-| `database/schema-demo.sql` | Snapshot completo (cabecera + V1..V4 concatenadas) para importación manual. |
+| `database/schema-demo.sql` | Snapshot completo (cabecera + migraciones concatenadas) para importación manual. |
 | `flyway_schema_history` | Tabla que Flyway crea y administra dentro de `sistema_asistencia`. No editarla a mano. |
 
 **Por qué `classpath:` y no `filesystem:`.** Flyway lee la ubicación
@@ -84,6 +84,14 @@ erDiagram
         time hora_salida
         enum estado_entrada
         enum estado_salida
+    }
+
+    AUDITORIA_EVENTO {
+        bigint id PK
+        varchar actor
+        varchar accion
+        varchar detalle
+        timestamp creado_en
     }
 ```
 
@@ -171,6 +179,23 @@ control de checksums y el migrador se detiene.
 
 Las vistas solo leen; se crean en V1 y no necesitan migración cuando cambian los
 datos.
+
+### 3.7 `auditoria_evento`
+
+Creada por la migración **V6**. Registra accesos y mutaciones administrativas;
+la aplicación solo inserta y nunca actualiza ni borra estas filas.
+
+| Columna | Tipo | Nulo | Descripción |
+| --- | --- | --- | --- |
+| `id` | `BIGINT AUTO_INCREMENT` | No | Clave primaria. |
+| `actor` | `VARCHAR(120)` | No | Correo de quien actúa; `sistema` si no hay actor explícito. |
+| `accion` | `VARCHAR(60)` | No | `LOGIN_EXITOSO`, `LOGIN_FALLIDO`, `EMPLEADO_CREADO`, `EMPLEADO_MODIFICADO` o `EMPLEADO_DESACTIVADO`. |
+| `detalle` | `VARCHAR(500)` | Sí | Contexto del evento (rol, RUN, área, turno, motivo del fallo). Nunca guarda claves ni hashes. |
+| `creado_en` | `TIMESTAMP` | Sí | Fecha y hora del evento; por defecto `CURRENT_TIMESTAMP`. |
+
+La tabla no tiene clave foránea contra `empleado`: la auditoría debe conservarse
+aunque la persona se desactive y el actor puede ser un correo que no llegó a
+autenticarse.
 
 ---
 
@@ -270,8 +295,9 @@ version  description        success
 ```
 
 Los datos demo traen 3 áreas, 4 turnos y 25 empleados ficticios; **no** siembran
-marcaciones de asistencia. Las cuentas de demostración usan la clave
-`demo12345`:
+marcaciones de asistencia ni eventos de auditoría. La migración **V6** agrega
+`auditoria_evento`, que aparece en `SHOW TABLES` después de aplicarla. Las
+cuentas de demostración usan la clave `demo12345`:
 
 | Rol | Correo |
 | --- | --- |

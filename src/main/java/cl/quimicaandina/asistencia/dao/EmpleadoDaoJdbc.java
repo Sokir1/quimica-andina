@@ -10,7 +10,13 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Implementacion JDBC de EmpleadoDao. La clave viaja como hash; la verificación corresponde al servicio. */
+/**
+ * Implementacion JDBC de EmpleadoDao.
+ *
+ * <p>La clave viaja como hash PBKDF2 o como SHA-256 heredado; la verificacion
+ * y la migracion de formato son responsabilidad de {@code ServicioUsuarios}
+ * con {@code PasswordUtil}. El DAO nunca compara claves en claro.</p>
+ */
 public class EmpleadoDaoJdbc implements EmpleadoDao {
 
     private static final String SQL_BASE =
@@ -36,21 +42,6 @@ public class EmpleadoDaoJdbc implements EmpleadoDao {
             }
         } catch (SQLException e) {
             throw new RuntimeException("Error al buscar empleado por correo: " + e.getMessage(), e);
-        }
-    }
-
-    @Override
-    public Empleado autenticar(String correo, String claveHash) {
-        String sql = SQL_BASE + " WHERE correo = ? AND clave = ?";
-        try (Connection conexion = Conexion.getConnection();
-             PreparedStatement sentencia = conexion.prepareStatement(sql)) {
-            sentencia.setString(1, correo);
-            sentencia.setString(2, claveHash);
-            try (ResultSet rs = sentencia.executeQuery()) {
-                return rs.next() ? mapearBase(rs) : null;
-            }
-        } catch (SQLException e) {
-            throw new RuntimeException("Error al autenticar: " + e.getMessage(), e);
         }
     }
 

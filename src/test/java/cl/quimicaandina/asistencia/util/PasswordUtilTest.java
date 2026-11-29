@@ -92,7 +92,7 @@ class PasswordUtilTest {
     @Test
     @DisplayName("La longitud minima no se valida aqui: una clave de cinco caracteres se hashea")
     void clave_corta_se_hashea_porque_la_longitud_minima_se_valida_en_el_servicio() {
-        // PasswordUtil solo deriva hashes; la politica de 6 caracteres vive en
+        // PasswordUtil solo deriva hashes; la politica de 8 caracteres vive en
         // ServicioUsuarios (ver ServicioUsuariosTest). Esta prueba documenta
         // que la utilidad no rechaza claves cortas por si misma.
         String hash = PasswordUtil.hash("12345");
