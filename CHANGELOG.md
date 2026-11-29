@@ -53,6 +53,24 @@ y el versionado sigue [Semantic Versioning](https://semver.org/lang/es/).
 - `SchemaMigrationsTest`: verifica versiones consecutivas, copia sincronizada de
   migraciones en recursos, concatenación exacta de `database/schema-demo.sql` y
   validez/restricciones de `schema-h2.sql`.
+- `ServicioReportes` con métodos tipados, filtros opcionales de fecha y
+  `PreparedStatement`; el resumen corrige el `LEFT JOIN` que contaba a empleados
+  sin registros como salidas sin marcar.
+- Migración `V6__auditoria_eventos.sql`, `AuditoriaDao`, `AuditoriaDaoJdbc` y
+  `ServicioAuditoria`; se registran accesos y altas, modificaciones o
+  desactivaciones de empleados.
+- Pruebas de `ServicioReportes`, `ServicioAuditoria` y del endurecimiento de
+  `ServicioUsuarios`, incluida una base H2 para el caso del `LEFT JOIN`.
+- `ArchitectureRulesTest`, que verifica las reglas de dependencia entre capas y
+  la ausencia de salida por consola en servicio/DAO.
+- `PasswordSecurityTest`, que fija el contrato PBKDF2 de `PasswordUtil`.
+
+### Seguridad
+
+- Mensaje genérico de login para evitar la enumeración de correos.
+- Bloqueo en memoria de cinco intentos fallidos por quince minutos, con `Clock`
+  inyectable.
+- Política de clave mínima de ocho caracteres en altas y cambios.
 
 ### Cambiado
 
@@ -80,6 +98,9 @@ y el versionado sigue [Semantic Versioning](https://semver.org/lang/es/).
   espera, controles deshabilitados y manejo uniforme de errores.
 - La documentación de arquitectura marca como resueltas las deudas #5 (JDBC en
   el EDT) y #9 (snapshot manual), y como mitigada la #11 (cobertura de UI).
+- La UI de reportes ya no arma SQL: `VistaAdmin` consume `ServicioReportes`.
+- Se retiraron `PruebaHumo` y `EmpleadoDao.autenticar`, y los comentarios de
+  `Empleado`/`EmpleadoDao` describen PBKDF2 y la migración del SHA-256 heredado.
 
 ## [1.0.0] - 2026-10-04
 

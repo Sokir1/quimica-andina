@@ -18,7 +18,7 @@ edita a mano.
 | `database/migrations/V*.sql` | Original editable. Historial ordenado e inmutable una vez aplicado. |
 | `src/main/resources/db/migration/V*.sql` | Copia que Maven empaqueta en `target/classes` y en el fat jar. La sincroniza `scripts/migrate.ps1`. |
 | `src/main/java/.../db/Migrador.java` | Ejecuta Flyway contra `classpath:db/migration` usando `DB_URL`, `DB_USER` y `DB_PASSWORD`. |
-| `database/schema-demo.sql` | Snapshot completo (cabecera + V1..V5 concatenadas) para importación manual. |
+| `database/schema-demo.sql` | Snapshot completo (cabecera + V1..V6 concatenadas) para importación manual. |
 | `flyway_schema_history` | Tabla que Flyway crea y administra dentro de `sistema_asistencia`. No editarla a mano. |
 
 **Por qué `classpath:` y no `filesystem:`.** Flyway lee la ubicación
@@ -90,6 +90,14 @@ erDiagram
         time hora_salida
         enum estado_entrada
         enum estado_salida
+    }
+
+    AUDITORIA_EVENTO {
+        bigint id PK
+        varchar actor
+        varchar accion
+        varchar detalle
+        timestamp creado_en
     }
 ```
 
@@ -189,6 +197,23 @@ control de checksums y el migrador se detiene.
 Las vistas solo leen; se crean en V1 y no necesitan migración cuando cambian los
 datos.
 
+### 3.7 `auditoria_evento`
+
+Creada por la migración **V6**. Registra accesos y mutaciones administrativas;
+la aplicación solo inserta y nunca actualiza ni borra estas filas.
+
+| Columna | Tipo | Nulo | Descripción |
+| --- | --- | --- | --- |
+| `id` | `BIGINT AUTO_INCREMENT` | No | Clave primaria. |
+| `actor` | `VARCHAR(120)` | No | Correo de quien actúa; `sistema` si no hay actor explícito. |
+| `accion` | `VARCHAR(60)` | No | `LOGIN_EXITOSO`, `LOGIN_FALLIDO`, `EMPLEADO_CREADO`, `EMPLEADO_MODIFICADO` o `EMPLEADO_DESACTIVADO`. |
+| `detalle` | `VARCHAR(500)` | Sí | Contexto del evento (rol, RUN, área, turno, motivo del fallo). Nunca guarda claves ni hashes. |
+| `creado_en` | `TIMESTAMP` | Sí | Fecha y hora del evento; por defecto `CURRENT_TIMESTAMP`. |
+
+La tabla no tiene clave foránea contra `empleado`: la auditoría debe conservarse
+aunque la persona se desactive y el actor puede ser un correo que no llegó a
+autenticarse.
+
 ---
 
 ## 4. Índices y restricciones
@@ -262,12 +287,14 @@ y clave de `.env`, base `sistema_asistencia`.
 docker compose exec db sh -c 'mariadb -u "$MARIADB_USER" -p"$MARIADB_PASSWORD" "$MARIADB_DATABASE" -e "SHOW TABLES; SELECT COUNT(*) AS empleados FROM empleado; SELECT COUNT(*) AS areas FROM area; SELECT COUNT(*) AS turnos FROM turno; SELECT version, description, success FROM flyway_schema_history ORDER BY installed_rank;"'
 ```
 
-Salida real de la verificación previa a V5 (2026-11-28):
+Salida esperada después de V6 (2026-11-29):
 
 ```text
 Tables_in_sistema_asistencia
 area
+auditoria_evento
 empleado
+feriado
 flyway_schema_history
 registro_asistencia
 turno
@@ -285,11 +312,14 @@ version  description        success
 2        password length    1
 3        indices y reglas   1
 4        datos demo         1
+5        feriados           1
+6        auditoria eventos  1
 ```
 
 Los datos demo traen 3 áreas, 4 turnos, 25 empleados ficticios y 16 feriados de
-2026; **no** siembran marcaciones de asistencia. Desde V5, la consulta anterior
-también lista `feriado` y `flyway_schema_history` termina en la versión 5. Las
+2026; **no** siembran marcaciones de asistencia ni eventos de auditoría. Desde
+V5 la consulta anterior también lista `feriado` y desde V6 lista
+`auditoria_evento`; `flyway_schema_history` termina en la versión 6. Las
 cuentas de demostración usan la clave `demo12345`:
 
 | Rol | Correo |

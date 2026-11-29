@@ -1,7 +1,7 @@
 -- =====================================================================
 -- SNAPSHOT del esquema final · Sistema de asistencia Química Andina
 --
--- GENERADO a partir de database/migrations/V1..V5. No editar a mano:
+-- GENERADO a partir de database/migrations/V1..V6. No editar a mano:
 -- los cambios se hacen en una migración nueva y luego se regenera este
 -- archivo. Flyway NO usa este snapshot; es solo para importar la base
 -- completa en herramientas como DBeaver o HeidiSQL.
@@ -343,3 +343,22 @@ INSERT INTO feriado (fecha, descripcion) VALUES
   ('2026-11-01', 'Todos los Santos'),
   ('2026-12-08', 'Inmaculada Concepción'),
   ('2026-12-25', 'Navidad');
+
+-- =====================================================================
+-- V6 · Auditoría de eventos de acceso y administración
+--
+-- Registra quién inició sesión (o lo intentó) y quién creó, modificó o
+-- desactivó un trabajador. No guarda contraseñas ni hashes: el detalle es
+-- texto descriptivo y la aplicación lo recorta a las longitudes de columna.
+--
+-- Es una tabla append-only desde la aplicación: no se actualiza ni se borra
+-- desde el código. La fecha la asigna la base con CURRENT_TIMESTAMP.
+-- =====================================================================
+
+CREATE TABLE auditoria_evento (
+  id        BIGINT AUTO_INCREMENT PRIMARY KEY,
+  actor     VARCHAR(120) NOT NULL,
+  accion    VARCHAR(60)  NOT NULL,
+  detalle   VARCHAR(500) NULL,
+  creado_en TIMESTAMP    DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

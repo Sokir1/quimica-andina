@@ -72,6 +72,7 @@ todos estos datos son datos personales:
 | Identificación | RUN, nombres, apellidos, correo, teléfono opcional | tabla `empleado` |
 | Datos laborales | cargo, área, turno, fecha de contratación, rol, estado activo | tablas `empleado`, `area`, `turno` |
 | Asistencia | fecha, hora de entrada y salida, estado (`PUNTUAL`, `ATRASADA`, `NORMAL`, `ANTICIPADA`) | tabla `registro_asistencia` |
+| Auditoría | correo del actor, acción, detalle y fecha del evento | tabla `auditoria_evento` |
 | Credenciales | hash PBKDF2 con sal (o SHA-256 heredado); nunca la contraseña en claro | columna `empleado.clave` |
 
 No se almacenan datos biométricos, de salud, de remuneraciones ni de terceros.
@@ -97,6 +98,15 @@ personales. Este documento no es asesoría legal.
 - El borrado de personas es lógico (`activo = 0`) para no perder el historial.
 - El alta de personas valida el formato del correo y el inicio de sesión rechaza
   usuarios desactivados.
+- El login devuelve un mensaje genérico ante correo inexistente, usuario inactivo
+  o clave incorrecta, para no permitir la enumeración de cuentas.
+- Después de cinco intentos fallidos, el correo queda bloqueado quince minutos en
+  un rastreador en memoria; el bloqueo también se aplica a correos inexistentes.
+- Las claves nuevas o cambiadas deben tener al menos ocho caracteres.
+- La tabla `auditoria_evento` (migración V6) registra inicios de sesión exitosos y
+  fallidos, altas, modificaciones y desactivaciones de personas, con actor,
+  acción, detalle y fecha. La escritura de auditoría es de mejor esfuerzo: un
+  fallo no bloquea la operación de negocio, pero queda como advertencia en el log.
 
 ## Limitaciones conocidas
 
@@ -106,7 +116,12 @@ personales. Este documento no es asesoría legal.
 - **Conexión directa a la base:** el cliente de escritorio necesita las
   credenciales de MariaDB. Un equipo comprometido puede acceder a la base con
   esos permisos.
-- **Sin bloqueo por intentos fallidos, sin MFA y sin caducidad de sesión.**
+- **Sin MFA y sin caducidad de sesión.** El bloqueo por intentos fallidos es en
+  memoria y por proceso: reiniciar la aplicación lo libera y no se comparte entre
+  equipos. No reemplaza un rate limiting centralizado.
+- **La auditoría es append-only desde la aplicación, pero no está encadenada
+  criptográficamente.** Un administrador de la base todavía podría alterar filas;
+  para eso hacen falta permisos restringidos y respaldos.
 - **Sin cifrado propio en reposo:** depende de MariaDB, del sistema de archivos
   y de los respaldos.
 - **Roles en la aplicación, no en la base:** el usuario JDBC tiene los mismos
@@ -124,9 +139,10 @@ personales. Este documento no es asesoría legal.
    con la CA de la empresa en el truststore de la JVM. No uses `sslMode=trust`
    ni aceptes certificados sin validar.
 3. **Usá un usuario de base con privilegios mínimos:** `SELECT`, `INSERT` y
-   `UPDATE` sobre `sistema_asistencia.*`. Las migraciones deben ejecutarse con
-   una cuenta separada que tenga solo los permisos DDL necesarios. No uses
-   `root` para la aplicación.
+   `UPDATE` sobre `sistema_asistencia.*`. El flujo normal no actualiza ni borra
+   `auditoria_evento`; si separás permisos, no le des `UPDATE`/`DELETE` en esa
+   tabla. Las migraciones deben ejecutarse con una cuenta separada que tenga solo
+   los permisos DDL necesarios. No uses `root` para la aplicación.
 4. **No expongas MariaDB a Internet.** Dejá el puerto 3306 en una red privada,
    con cortafuegos y, si es remoto, VPN o túnel SSH.
 5. **Gestioná el secreto fuera del repositorio.** `DB_PASSWORD` debe venir de un
@@ -157,4 +173,4 @@ personales. Este documento no es asesoría legal.
 
 ---
 
-Última revisión: 2026-11-28.
+Última revisión: 2026-11-29.

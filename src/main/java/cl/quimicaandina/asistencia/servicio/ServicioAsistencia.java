@@ -64,7 +64,7 @@ public final class ServicioAsistencia {
         return marcarEntrada(idEmpleado, LocalDateTime.now());
     }
 
-    /** Marcacion de entrada en un momento dado (usado por PruebaHumo para ser repetible). */
+    /** Marcacion de entrada en un momento dado (permite pruebas repetibles). */
     public String marcarEntrada(int idEmpleado, LocalDateTime momento) {
         Objects.requireNonNull(momento, "El momento de la marcacion es obligatorio.");
         LocalDate fecha = momento.toLocalDate();
@@ -90,7 +90,7 @@ public final class ServicioAsistencia {
         return marcarSalida(idEmpleado, LocalDateTime.now());
     }
 
-    /** Marcacion de salida en un momento dado (usado por PruebaHumo para ser repetible). */
+    /** Marcacion de salida en un momento dado (permite pruebas repetibles). */
     public String marcarSalida(int idEmpleado, LocalDateTime momento) {
         Objects.requireNonNull(momento, "El momento de la marcacion es obligatorio.");
         LocalDate fecha = momento.toLocalDate();

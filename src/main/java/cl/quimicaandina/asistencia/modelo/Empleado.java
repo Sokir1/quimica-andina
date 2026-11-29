@@ -2,7 +2,14 @@ package cl.quimicaandina.asistencia.modelo;
 
 import java.time.LocalDate;
 
-/** Trabajador de Quimica Andina. La clave se almacena como hash SHA-256 en hexadecimal. */
+/**
+ * Trabajador de Quimica Andina.
+ *
+ * <p>La clave se almacena como hash PBKDF2 con sal e iteraciones (formato
+ * {@code pbkdf2$iteraciones$sal$hash}). Por compatibilidad se acepta un
+ * SHA-256 hexadecimal heredado de 64 caracteres, que se reemplaza por PBKDF2
+ * en el primer inicio de sesión correcto.</p>
+ */
 public class Empleado {
 
     private int idEmpleado;

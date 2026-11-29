@@ -1,16 +1,19 @@
 package cl.quimicaandina.asistencia.ui;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import cl.quimicaandina.asistencia.dao.RegistroDao;
-import cl.quimicaandina.asistencia.dao.ResultadoTabla;
+import cl.quimicaandina.asistencia.servicio.ReporteTabla;
+import cl.quimicaandina.asistencia.servicio.ServicioReportes;
 import cl.quimicaandina.asistencia.servicio.ServicioUsuarios;
+import java.time.LocalDate;
+import java.time.LocalTime;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.stream.IntStream;
 import javax.swing.SwingUtilities;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
@@ -44,10 +47,10 @@ class VistaAdminTest {
     }
 
     @Test
-    @DisplayName("La carga inicial usa el servicio y el DAO fuera del EDT y llena las tablas")
+    @DisplayName("La carga inicial usa los servicios fuera del EDT y llena las tablas")
     void carga_inicial_llena_las_tablas_fuera_del_edt() throws Exception {
         ServicioUsuarios servicio = mock(ServicioUsuarios.class);
-        RegistroDao dao = mock(RegistroDao.class);
+        ServicioReportes reportes = mock(ServicioReportes.class);
         AtomicBoolean llamadaEnEdt = new AtomicBoolean();
 
         when(servicio.listarEmpleados()).thenAnswer(invocacion -> {
@@ -62,22 +65,25 @@ class VistaAdminTest {
             registrarHilo(llamadaEnEdt);
             return DatosDemo.turnos();
         });
-        when(dao.consultaTabla(anyString())).thenAnswer(invocacion -> {
+        when(reportes.registros(any(), any())).thenAnswer(invocacion -> {
             registrarHilo(llamadaEnEdt);
-            String sql = invocacion.getArgument(0);
-            if (sql.contains("vw_reporte_atrasos")) {
-                return DatosDemo.reporteAtrasos();
-            }
-            if (sql.contains("BETWEEN")) {
-                return DatosDemo.registros();
-            }
-            return new ResultadoTabla(new String[] {"valor"}, List.of());
+            return new ReporteTabla<>(
+                    new String[] {"Fecha", "RUN", "Empleado", "Entrada", "Salida",
+                        "Estado_entrada", "Estado_salida"},
+                    registrosDemo());
+        });
+        when(reportes.atrasos(any(), any())).thenAnswer(invocacion -> {
+            registrarHilo(llamadaEnEdt);
+            return new ReporteTabla<>(
+                    new String[] {"RUN", "Empleado", "Fecha", "Hora_entrada", "Turno",
+                        "Hora_turno"},
+                    atrasosDemo());
         });
 
         VistaAdmin vista = UiTestSupport.obtenerEnEdt(() -> new VistaAdmin(
                 DatosDemo.administrador(), () -> {
                 }, () -> {
-                }, false, servicio, dao));
+                }, false, servicio, reportes));
 
         UiTestSupport.esperarHasta("tabla de empleados cargada",
                 () -> vista.getTablaEmpleados().getRowCount() == 9);
@@ -99,6 +105,26 @@ class VistaAdminTest {
         verify(servicio).listarEmpleados();
         verify(servicio).listarAreas();
         verify(servicio).listarTurnos();
+        verify(reportes).atrasos(any(), any());
+    }
+
+    private static List<ServicioReportes.RegistroDia> registrosDemo() {
+        return IntStream.range(0, 10)
+                .mapToObj(i -> new ServicioReportes.RegistroDia(
+                        LocalDate.of(2026, 10, 5).plusDays(i), "DEMO-" + i,
+                        "Empleado " + i, LocalTime.of(9, 0), LocalTime.of(17, 0),
+                        "PUNTUAL", "NORMAL"))
+                .toList();
+    }
+
+    private static List<ServicioReportes.Atraso> atrasosDemo() {
+        return List.of(
+                new ServicioReportes.Atraso("DEMO-1", "Ana Perez", LocalDate.of(2026, 10, 5),
+                        LocalTime.of(9, 40), "Mañana estándar", LocalTime.of(8, 30)),
+                new ServicioReportes.Atraso("DEMO-2", "Luis Soto", LocalDate.of(2026, 10, 6),
+                        LocalTime.of(9, 45), "Mañana temprano", LocalTime.of(7, 0)),
+                new ServicioReportes.Atraso("DEMO-3", "Ana Perez", LocalDate.of(2026, 10, 7),
+                        LocalTime.of(9, 50), "Mañana estándar", LocalTime.of(8, 30)));
     }
 
     private static void registrarHilo(AtomicBoolean llamadaEnEdt) {

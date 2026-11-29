@@ -47,6 +47,8 @@ Además, el sistema confirma cada marcación con fecha, hora y estado (V7 en el 
 
 V5 y V6 se calculan con el turno asignado al trabajador (`turno.hora_entrada` y `turno.hora_salida`). Si no tiene turno, se conservan los umbrales históricos de 09:30:00 y 17:30:00. Los feriados se consultan en la tabla `feriado`; la migración V5 incluye 16 feriados demo de 2026.
 
+El login usa un mensaje genérico ante cualquier fallo y bloquea temporalmente el correo después de cinco intentos fallidos (quince minutos). Los accesos y las altas, modificaciones o desactivaciones de personas quedan registrados en `auditoria_evento`. Los reportes se consultan con métodos tipados de `ServicioReportes`, que aceptan un rango opcional de fechas.
+
 ## Arquitectura
 
 ```mermaid
@@ -60,6 +62,8 @@ flowchart TB
     subgraph Negocio["Servicio (reglas de negocio)"]
         SA["ServicioAsistencia"]
         SU["ServicioUsuarios"]
+        SR["ServicioReportes"]
+        SAD["ServicioAuditoria"]
     end
 
     subgraph Persistencia["Acceso a datos (JDBC)"]
@@ -71,15 +75,18 @@ flowchart TB
 
     Login --> SU
     Admin --> SU
-    Admin -.->|"reportes de solo lectura"| DAO
+    Admin --> SR
     Trabajador --> SA
     SA --> DAO
     SU --> DAO
+    SU --> SAD
+    SAD --> DAO
+    SR --> DAO
     DAO --> Conexion
     Conexion --> DB
 ```
 
-La regla de dependencia es descendente: la interfaz conoce servicios y modelos; los servicios conocen interfaces DAO y modelos; las implementaciones JDBC conocen SQL y MariaDB; los modelos no dependen de ninguna capa. La interfaz no escribe SQL, salvo la excepción consciente de `VentanaAdmin`, que ejecuta consultas de reporte de solo lectura a través de `RegistroDao`. No hay dependencias inversas desde datos hacia interfaz.
+La regla de dependencia es descendente: la interfaz conoce servicios y modelos; los servicios conocen interfaces DAO y modelos; las implementaciones JDBC conocen SQL y MariaDB; los modelos no dependen de ninguna capa. La interfaz no escribe SQL: los reportes pasan por `ServicioReportes` con métodos tipados, y `ServicioUsuarios` audita accesos y mutaciones con `ServicioAuditoria`. No hay dependencias inversas desde datos hacia interfaz.
 
 El detalle de capas, el modelo de datos, las secuencias y las decisiones está en [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
@@ -195,15 +202,15 @@ Las pruebas de componentes cubren los paneles, los badges, el exportador CSV y e
 | --- | --- |
 | `pom.xml`, `mvnw.cmd` | Build Maven con Java 21, fat jar ejecutable y perfiles de prueba. |
 | `src/main/java/cl/quimicaandina/asistencia/Principal.java` | Punto de entrada: configura el Look and Feel y abre el login. |
-| `src/main/java/.../modelo/` | `Area`, `Empleado`, `Turno`, `Feriado` y `RegistroAsistencia`. |
-| `src/main/java/.../dao/` | Interfaces DAO (incluida `FeriadoDao`), implementaciones JDBC, `Conexion` y `ResultadoTabla`. |
-| `src/main/java/.../servicio/` | `ServicioAsistencia` (reglas V1–V6, turnos y feriados), `ServicioUsuarios` y `ExcepcionNegocio`. |
-| `src/main/java/.../ui/` | Ventanas Swing de login, administración y trabajador, más estilos. |
-| `src/main/java/.../util/` | `PasswordUtil` (PBKDF2), `HashUtil` (SHA-256 heredado) y `PruebaHumo`. |
-| `src/test/java/` | Pruebas JUnit 5 de servicios, contraseñas, DAO, componentes Swing headless, migraciones y la suite `MariaDbAsistenciaIT` con Testcontainers. |
+| `src/main/java/.../modelo/` | `Area`, `Empleado`, `Turno`, `Feriado`, `EventoAuditoria` y `RegistroAsistencia`. |
+| `src/main/java/.../dao/` | Interfaces DAO (incluidas `FeriadoDao` y `AuditoriaDao`), implementaciones JDBC, `Conexion` y `ResultadoTabla`. |
+| `src/main/java/.../servicio/` | `ServicioAsistencia` (reglas V1–V6, turnos y feriados), `ServicioUsuarios`, `ServicioReportes`, `ServicioAuditoria`, `ControlIntentosLogin` y `ExcepcionNegocio`. |
+| `src/main/java/.../ui/` | Ventanas Swing de login, administración y trabajador, `TareasUI`, estilos y capturas headless. |
+| `src/main/java/.../util/` | `PasswordUtil` (PBKDF2) y `HashUtil` (SHA-256 heredado). |
+| `src/test/java/` | Pruebas JUnit 5 de servicios, contraseñas, reportes, auditoría, DAO, componentes Swing headless, migraciones, arquitectura y la suite `MariaDbAsistenciaIT` con Testcontainers. |
 | `database/schema-demo.sql` | Esquema, vistas y datos ficticios de demostración. |
-| `database/migrations/` | Migraciones versionadas V1..V5; fuente de verdad del esquema. |
-| `docs/` | Arquitectura, ADRs, guía de usuario, pruebas, runbook de operación, caso de estudio y operación de la base. |
+| `database/migrations/` | Migraciones versionadas V1..V6; fuente de verdad del esquema. |
+| `docs/` | Arquitectura, ADRs 0001–0009, guía de usuario, pruebas, runbook de operación, caso de estudio y operación de la base. |
 | `scripts/` | Atajos de PowerShell para build, pruebas y ejecución. |
 | `.github/workflows/ci.yml` | Integración continua en GitHub Actions. |
 

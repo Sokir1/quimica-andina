@@ -31,7 +31,7 @@ El sistema asume una sola empresa, una base `sistema_asistencia` y conectividad 
 
 ## 2. Contenedores
 
-Hay dos contenedores desplegables: la aplicación de escritorio (Java 21, Swing, JDBC, fat jar) y la base de datos (MariaDB 11, InnoDB, `utf8mb4`). El esquema se versiona en `database/migrations/V1..V5` y se aplica con Flyway; `database/schema-demo.sql` es el snapshot completo para importación manual. El entorno local de MariaDB se levanta con `docker compose up -d db` y el detalle operativo está en [BASE-DE-DATOS.md](BASE-DE-DATOS.md).
+Hay dos contenedores desplegables: la aplicación de escritorio (Java 21, Swing, JDBC, fat jar) y la base de datos (MariaDB 11, InnoDB, `utf8mb4`). El esquema se versiona en `database/migrations/V1..V6` y se aplica con Flyway; `database/schema-demo.sql` es el snapshot completo para importación manual. El entorno local de MariaDB se levanta con `docker compose up -d db` y el detalle operativo está en [BASE-DE-DATOS.md](BASE-DE-DATOS.md).
 
 ```mermaid
 flowchart TB
@@ -48,10 +48,10 @@ flowchart TB
 
 | Capa | Paquete | Componentes |
 | --- | --- | --- |
-| Presentación | `ui` | `VentanaLogin`, `VentanaAdmin`, `VentanaTrabajador`, `VistaLogin`, `VistaAdmin`, `VistaTrabajador`, `TareasUI`, `Estilo`, `BotonColor`, `Principal`. |
-| Servicio | `servicio` | `ServicioAsistencia` (V1–V6), `ServicioUsuarios`, `ExcepcionNegocio`. |
-| Persistencia | `dao` | Interfaces DAO, implementaciones `*DaoJdbc`, `Conexion`, `ResultadoTabla`. |
-| Dominio | `modelo` | `Area`, `Empleado`, `Turno`, `Feriado`, `RegistroAsistencia`. |
+| Presentación | `ui` | `VentanaLogin`, `VentanaAdmin`, `VentanaTrabajador`, `VistaLogin`, `VistaAdmin`, `VistaTrabajador`, `DialogoEmpleado`, `TareasUI`, `Estilo`, `BotonColor`, `Principal`. |
+| Servicio | `servicio` | `ServicioAsistencia` (V1–V6), `ServicioUsuarios`, `ServicioReportes`, `ServicioAuditoria`, `ControlIntentosLogin`, `ExcepcionNegocio`. |
+| Persistencia | `dao` | Interfaces DAO (incluidas `FeriadoDao` y `AuditoriaDao`), implementaciones `*DaoJdbc`, `Conexion`, `ResultadoTabla`. |
+| Dominio | `modelo` | `Area`, `Empleado`, `Turno`, `Feriado`, `RegistroAsistencia`, `EventoAuditoria`. |
 
 ```mermaid
 flowchart TB
@@ -63,6 +63,8 @@ flowchart TB
     subgraph Serv["servicio · Reglas"]
         SA["ServicioAsistencia"]
         SU["ServicioUsuarios"]
+        SR["ServicioReportes"]
+        SAD["ServicioAuditoria"]
     end
     subgraph Dao["dao · Persistencia"]
         IF["Interfaces DAO"]
@@ -72,8 +74,11 @@ flowchart TB
     DB[("MariaDB")]
     Login --> SU
     Admin --> SU
+    Admin --> SR
     Trab --> SA
-    Admin -.->|"reportes de solo lectura"| IMPL
+    SR --> IF
+    SU --> SAD
+    SAD --> IF
     SU --> IF
     SA --> IF
     IF --> IMPL
@@ -81,7 +86,7 @@ flowchart TB
     CON --> DB
 ```
 
-Las dependencias apuntan hacia abajo: presentación → servicio → persistencia → MariaDB. El paquete `modelo` es transversal: sus clases se usan en las tres capas y no dependen de ellas. Los servicios no conocen ventanas; los DAO no conocen reglas de negocio. Hay una excepción consciente: `VentanaAdmin` usa `RegistroDao.consultaTabla` para los reportes, saltando el servicio; se documenta como deuda, no como patrón a imitar. `Principal` configura el Look and Feel y abre el login; `VentanaLogin` elige `VentanaAdmin` o `VentanaTrabajador` según el rol.
+Las dependencias apuntan hacia abajo: presentación → servicio → persistencia → MariaDB. El paquete `modelo` es transversal: sus clases se usan en las tres capas y no dependen de ellas. Los servicios no conocen ventanas; los DAO no conocen reglas de negocio. La UI ya no arma SQL: `ServicioReportes` expone métodos tipados y concentra las consultas de solo lectura. `ServicioUsuarios` registra accesos y mutaciones de personas mediante `ServicioAuditoria`, y aplica el bloqueo temporal de login. `Principal` configura el Look and Feel y abre el login; `VentanaLogin` elige `VentanaAdmin` o `VentanaTrabajador` según el rol.
 
 ## 4. Modelo de datos
 
@@ -131,6 +136,13 @@ erDiagram
         enum estado_entrada
         enum estado_salida
     }
+    AUDITORIA_EVENTO {
+        bigint id PK
+        varchar actor
+        varchar accion
+        varchar detalle
+        timestamp creado_en
+    }
 ```
 
 - `area`: `id_area` PK autoincremental; `nombre_area` `VARCHAR(50)` único.
@@ -138,10 +150,11 @@ erDiagram
 - `empleado`: `run` `VARCHAR(12)` único; `correo` `VARCHAR(100)` único; `clave` `VARCHAR(255)`; `rol` `ENUM('ADMINISTRADOR','EMPLEADO')`; `activo` `TINYINT(1)`; FKs a `turno` y `area`.
 - `feriado`: `fecha` `DATE` única; `descripcion` `VARCHAR(120)`; la crea la migración V5 con datos demo de 2026. El servicio consulta esta tabla antes de aceptar una marcación.
 - `registro_asistencia`: `UNIQUE (id_empleado, fecha)`; `hora_salida` admite `NULL`; `CHECK (hora_salida IS NULL OR hora_salida > hora_entrada)`; FK `ON DELETE RESTRICT ON UPDATE CASCADE`.
+- `auditoria_evento` (V6): `id` `BIGINT` autoincremental; `actor` `VARCHAR(120)`; `accion` `VARCHAR(60)`; `detalle` `VARCHAR(500)`; `creado_en` `TIMESTAMP DEFAULT CURRENT_TIMESTAMP`. Es append-only y no tiene FK: sobrevive a la desactivación de la persona auditada.
 
 `empleado.activo` es borrado lógico: conserva el historial y bloquea el login. `registro_asistencia` guarda una fila por empleado y día; la entrada se inserta con `hora_salida = NULL` y la salida se actualiza de forma condicional para evitar sobrescrituras. `empleado.clave` almacena PBKDF2 (ver [ADR 0004](adr/0004-pbkdf2-para-contrasenas.md)) o un SHA-256 hexadecimal heredado que se migra en el primer login correcto.
 
-El panel usa tres vistas: `vw_reporte_atrasos` (empleados activos con `estado_entrada = 'ATRASADA'`), `vw_reporte_salidas_anticipadas` (`estado_salida = 'ANTICIPADA'`) y `vw_resumen_asistencia` (días registrados, atrasos, anticipadas y salidas sin marcar por empleado, con `LEFT JOIN`). Los reportes de inasistencias, resumen ampliado y turnos usan SQL embebido en `VentanaAdmin`.
+El panel usa tres vistas: `vw_reporte_atrasos` (empleados activos con `estado_entrada = 'ATRASADA'`), `vw_reporte_salidas_anticipadas` (`estado_salida = 'ANTICIPADA'`) y `vw_resumen_asistencia` (días registrados, atrasos, anticipadas y salidas sin marcar por empleado, con `LEFT JOIN`). `ServicioReportes` usa las dos primeras con filtros opcionales de fecha. El resumen usa SQL propio porque la vista histórica cuenta como “salida sin marcar” a los empleados sin ningún registro; la consulta nueva suma solo filas con entrada y sin salida. Los reportes de inasistencias, resumen y registros ya no viven en `VentanaAdmin`.
 
 ## 5. Secuencias
 
@@ -154,30 +167,35 @@ sequenceDiagram
     participant UI as VentanaLogin
     participant SU as ServicioUsuarios
     participant DAO as EmpleadoDaoJdbc
+    participant AUD as ServicioAuditoria
     participant DB as MariaDB
     P->>UI: correo y clave
     UI->>SU: autenticar(correo, clave)
-    SU->>DAO: buscarPorCorreo(correo)
-    DAO->>DB: SELECT ... WHERE correo = ?
-    DB-->>DAO: fila o NULL
-    alt sin registro o inactivo
-        SU-->>UI: ExcepcionNegocio
-    else activo
-        SU->>SU: PasswordUtil.verificar(clave, hash)
-        alt clave incorrecta
-            SU-->>UI: ExcepcionNegocio
+    alt correo bloqueado por cinco fallos en 15 minutos
+        SU->>AUD: loginFallido(correo, bloqueo)
+        SU-->>UI: ExcepcionNegocio (mensaje de bloqueo)
+    else no bloqueado
+        SU->>DAO: buscarPorCorreo(correo)
+        DAO->>DB: SELECT ... WHERE correo = ?
+        DB-->>DAO: fila o NULL
+        alt sin registro, inactivo o clave incorrecta
+            SU->>SU: registrarFallo (el quinto activa el bloqueo)
+            SU->>AUD: loginFallido(correo, motivo)
+            SU-->>UI: ExcepcionNegocio (mensaje genérico)
         else correcta
             opt hash SHA-256 heredado de 64 hex
                 SU->>DAO: actualizarClave(id, PBKDF2)
                 DAO->>DB: UPDATE empleado SET clave = ?
             end
+            SU->>SU: limpiar fallos acumulados
+            SU->>AUD: loginExitoso(correo, rol)
             SU-->>UI: Empleado autenticado
             UI->>UI: abrir panel segun rol
         end
     end
 ```
 
-Los mensajes distinguen correo inexistente, usuario desactivado y clave incorrecta. Es útil para soporte, aunque permite enumerar correos; queda en la deuda.
+Los fallos usan un mensaje genérico que no distingue correo inexistente, usuario desactivado ni clave incorrecta; así la respuesta no permite enumerar cuentas. El bloqueo es en memoria (cinco fallos por correo, quince minutos) y el `Clock` se inyecta para probarlo. Cada intento y cada éxito quedan en `auditoria_evento` mediante `ServicioAuditoria`.
 
 ### 5.2 Entrada
 
@@ -276,17 +294,20 @@ sequenceDiagram
     autonumber
     actor A as Administrador de RRHH
     participant UI as VentanaAdmin
+    participant SR as ServicioReportes
     participant DAO as RegistroDaoJdbc
     participant DB as MariaDB
     A->>UI: abre una pestana
-    UI->>DAO: consultaTabla(SQL)
+    UI->>SR: atrasos / inasistencias / resumen / registros(desde, hasta)
+    SR->>DAO: consultaTabla(SQL fijo, parametros)
     DAO->>DB: SELECT sobre vista o consulta
     DB-->>DAO: columnas y filas
-    DAO-->>UI: ResultadoTabla
+    DAO-->>SR: ResultadoTabla
+    SR-->>UI: ReporteTabla con filas tipadas
     UI->>UI: llenar JTable y contador
 ```
 
-Pestañas: Gestión de Usuarios, Reporte de Atrasos, Salidas Anticipadas, Inasistencias, Resumen por Trabajador y Turnos. Las cinco últimas son de solo lectura. Las consultas de la ventana se ejecutan con `TareasUI` (un envoltorio de `SwingWorker`): el trabajo JDBC corre fuera del hilo de eventos y la tabla se llena cuando el resultado vuelve al EDT, con cursor de espera y controles deshabilitados mientras tanto.
+Pestañas: Gestión de Usuarios, Reporte de Atrasos, Salidas Anticipadas, Inasistencias, Resumen por Trabajador y Turnos. Las cinco últimas son de solo lectura. Las consultas de la ventana se ejecutan con `TareasUI` (un envoltorio de `SwingWorker`): el trabajo JDBC corre fuera del hilo de eventos y la tabla se llena cuando el resultado vuelve al EDT, con cursor de espera y controles deshabilitados mientras tanto. `ServicioReportes` valida el rango, liga las fechas con `PreparedStatement` y traduce las filas JDBC a registros tipados.
 
 ### 5.5 Validaciones
 
@@ -320,23 +341,23 @@ La salida anterior o igual a la entrada también bloquea, aunque no tenga un có
 | # | Deuda | Impacto | Mitigación |
 | --- | --- | --- | --- |
 | 1 | ~~**Umbrales fijos vs turnos**~~ **Resuelto** | V5 y V6 ya se calculan con el horario del turno asignado; un turno de 07:00 a 16:00 o de 12:00 a 20:00 se clasifica contra su propia jornada. | Implementado con `TurnoDao.buscarPorEmpleado` y respaldo 09:30/17:30 cuando no hay turno. |
-| 2 | **Reportes limitados** | Inasistencias ignora fecha de contratación y feriados; el resumen cuenta como “salida sin marcar” a empleados sin registros por el `LEFT JOIN`; el porcentaje usa todos los días con algún registro. | Calendario laboral, fecha de contratación y días hábiles por período; revisar la semántica del resumen. |
-| 3 | **DAO desde la UI** | `consultaTabla(String)` acepta SQL libre; hoy solo recibe constantes. | Servicio de reportes con métodos tipados (ADR 0007). |
+| 2 | **Reportes limitados** | Inasistencias ignora fecha de contratación y feriados; el porcentaje usa todos los días con algún registro. El `LEFT JOIN` que contaba a empleados sin registros como “salida sin marcar” ya está corregido en `ServicioReportes`. | Calendario laboral, fecha de contratación y días hábiles por período; revisar la semántica del resumen. |
+| 3 | ~~**DAO desde la UI**~~ **Resuelto** | `ServicioReportes` expone métodos tipados (`atrasos`, `salidasAnticipadas`, `inasistencias`, `resumen`, `registros`), liga fechas con `PreparedStatement` y la UI ya no arma SQL. `RegistroDao.consultaTabla` sigue disponible para pruebas y consultas internas con parámetros. | Implementado (ADR 0007). |
 | 4 | **Conexiones por operación** | No hay unidad de trabajo para varias escrituras. | Pool y transacciones explícitas cuando existan operaciones compuestas. |
-| 5 | **JDBC en el hilo de eventos** | Login y consultas bloqueaban la interfaz. | **Resuelta en v3:** `TareasUI` ejecuta login, marcaciones, catálogos, empleados y reportes fuera del EDT, con cursor de espera, botones deshabilitados y manejo uniforme de errores. |
-| 6 | **Sin auditoría** | No se sabe quién creó, modificó o desactivó un empleado, ni quién corrigió una marca. | Columnas de auditoría y tabla de eventos administrativos (ADR 0007). |
-| 7 | **Contraseñas y sesión** | Clave mínima de 6; sin bloqueo por intentos, autoservicio ni expiración. | Política más estricta, bloqueo temporal y recuperación administrada. |
-| 8 | **Calendario parcial** | Los feriados ya se validan (V5), pero faltan permisos, vacaciones, turnos nocturnos y horas extra. | Ampliar el calendario con ausencias justificadas y reglas para jornadas nocturnas. |
-| 9 | **Snapshot generado a mano** | Las migraciones versionadas ya son la fuente de verdad, pero `database/schema-demo.sql` se regenera concatenando archivos. | **Resuelta en v3:** `SchemaMigrationsTest` verifica versiones consecutivas, copias idénticas en recursos, concatenación exacta del snapshot y validez del esquema H2; se ejecuta en `mvn test` y en CI. |
-| 10 | **Código y comentarios heredados** | `PruebaHumo` es manual; `EmpleadoDao.autenticar` y comentarios describen el SHA-256 anterior; la clave de `Empleado` se documenta como SHA-256 aunque el flujo real es PBKDF2. | Retirar código muerto y actualizar comentarios al consolidar JUnit. |
-| 11 | **Cobertura de UI e integración** | No había pruebas de Swing; H2 no garantiza el comportamiento exacto de MariaDB. | **Resuelta en v3:** pruebas de componentes en modo headless (`TareasUI`, `VistaLogin`, `VistaTrabajador`, `VistaAdmin`, `BadgeEstado`, `ExportadorCsv`, `PanelMensaje`) y validación del esquema H2; `MariaDbAsistenciaIT` aplica Flyway V1..V5 y ejercita los DAO contra MariaDB 11.4 real con Testcontainers en un job de CI dedicado. |
+| 5 | ~~**JDBC en el hilo de eventos**~~ **Resuelto** | Login y consultas bloqueaban la interfaz. | `TareasUI` ejecuta login, marcaciones, catálogos, empleados y reportes fuera del EDT, con cursor de espera, botones deshabilitados y manejo uniforme de errores (ADR 0008). |
+| 6 | **Sin auditoría** — parcialmente resuelto | `auditoria_evento` (V6) registra login exitoso/fallido y altas, modificaciones y desactivaciones de empleados. Aún no se auditan correcciones manuales de marcas ni cambios de catálogos. | Completar eventos cuando existan esas operaciones. |
+| 7 | **Contraseñas y sesión** — parcialmente resuelto | Clave mínima de 8, mensaje genérico de login y bloqueo temporal de 5 intentos por 15 minutos. Quedan autoservicio, expiración y MFA. | Recuperación administrada, caducidad de sesión y segundo factor. |
+| 8 | **Calendario parcial** — parcialmente resuelto | Los feriados ya se validan (V5), pero faltan permisos, vacaciones, turnos nocturnos y horas extra. | Ampliar el calendario con ausencias justificadas y reglas para jornadas nocturnas. |
+| 9 | ~~**Snapshot generado a mano**~~ **Resuelto** | Las migraciones versionadas son la fuente de verdad y `database/schema-demo.sql` se regenera concatenándolas. | `SchemaMigrationsTest` verifica versiones consecutivas, copias idénticas en recursos, concatenación exacta del snapshot y validez del esquema H2; se ejecuta en `mvn test` y en CI. |
+| 10 | ~~**Código y comentarios heredados**~~ **Resuelto** | `PruebaHumo` y `EmpleadoDao.autenticar` se retiraron; los comentarios de `Empleado` y `EmpleadoDao` describen PBKDF2 y la migración del SHA-256 heredado. | Implementado. |
+| 11 | ~~**Cobertura de UI e integración**~~ **Resuelta** | Pruebas de componentes en modo headless (`TareasUI`, `VistaLogin`, `VistaTrabajador`, `VistaAdmin`, `DialogoEmpleado`, `BadgeEstado`, `ExportadorCsv`, `PanelMensaje`), `ArchitectureRulesTest` y `PasswordSecurityTest`; `MariaDbAsistenciaIT` aplica Flyway V1..V6 y ejercita los DAO contra MariaDB 11.4 real con Testcontainers en un job de CI dedicado. | Implementado. |
 | 12 | **Nomenclatura** | Tablas singulares en español frente a “usuarios”, “áreas” y “registros” del caso. | Documentar el mapeo; renombrar solo con migración. |
 | 13 | ~~**Estado activo no persistido al modificar**~~ **Resuelto** | `EmpleadoDaoJdbc.modificar` ya incluye `activo` en el `UPDATE` y `ServicioUsuarios` expone activar y desactivar. | Implementado; la prueba H2 verifica desactivación y reactivación. |
 | 14 | ~~**URL por defecto heredada**~~ **Resuelto** | `Conexion.URL` usa `jdbc:mariadb://localhost:3306/sistema_asistencia` por defecto. | Implementado; el esquema y el driver MariaDB quedan alineados. |
 
-**Corto plazo:** semántica de inasistencias y porcentaje, reportes fuera de la UI (ADR 0007) y auditoría administrativa.
+**Corto plazo:** semántica de inasistencias y porcentaje, auditoría de correcciones de marcas y cambios de catálogos.
 
-**Mediano plazo:** auditoría, política de contraseñas, ausencias y turnos nocturnos, pool y transacciones.
+**Mediano plazo:** autoservicio y caducidad de sesión, ampliar el calendario con feriados por año y ausencias justificadas, pool y transacciones, y extender la verificación de arquitectura a la capa de presentación.
 
 **Largo plazo:** API y app web/móvil si el negocio lo necesita, integración con nómina sin convertir esto en una planilla de pago, y biometría solo con consentimiento y base legal.
 
@@ -344,7 +365,7 @@ La salida anterior o igual a la entrada también bloquea, aunque no tenga un có
 
 - [README](../README.md) · [English README](../README.en.md) · [Guía de usuario](GUIA-USUARIO.md) · [Contribución](../CONTRIBUTING.md)
 - [Pruebas automatizadas](PRUEBAS.md) · [Runbook de operación](RUNBOOK-OPERACION.md) · [Case study en inglés](CASE-STUDY.md)
-- [Esquema de demostración](../database/schema-demo.sql) · [Base de datos y migraciones](BASE-DE-DATOS.md) · [Migración V2](../database/migrations/V2__password_length.sql) · [Migración V5](../database/migrations/V5__feriados.sql)
+- [Esquema de demostración](../database/schema-demo.sql) · [Base de datos y migraciones](BASE-DE-DATOS.md) · [Migración V2](../database/migrations/V2__password_length.sql) · [Migración V5](../database/migrations/V5__feriados.sql) · [Migración V6 de auditoría](../database/migrations/V6__auditoria_eventos.sql)
 - [ADR 0006](adr/0006-reglas-por-turno-y-calendario-feriados.md) · [ADR 0007](adr/0007-servicio-reportes-tipado-y-auditoria.md) · [ADR 0008](adr/0008-swingworker-fuera-del-edt.md) · [ADR 0009](adr/0009-pruebas-integracion-mariadb-testcontainers.md)
-- [ServicioAsistencia](../src/main/java/cl/quimicaandina/asistencia/servicio/ServicioAsistencia.java) · [ServicioUsuarios](../src/main/java/cl/quimicaandina/asistencia/servicio/ServicioUsuarios.java)
+- [ServicioAsistencia](../src/main/java/cl/quimicaandina/asistencia/servicio/ServicioAsistencia.java) · [ServicioUsuarios](../src/main/java/cl/quimicaandina/asistencia/servicio/ServicioUsuarios.java) · [ServicioReportes](../src/main/java/cl/quimicaandina/asistencia/servicio/ServicioReportes.java) · [ServicioAuditoria](../src/main/java/cl/quimicaandina/asistencia/servicio/ServicioAuditoria.java)
 - [PasswordUtil](../src/main/java/cl/quimicaandina/asistencia/util/PasswordUtil.java)

@@ -11,6 +11,9 @@ import java.sql.SQLException;
 import java.sql.Statement;
 import java.time.LocalDate;
 import java.time.LocalTime;
+import java.util.List;
+import java.util.UUID;
+import java.util.stream.Collectors;
 import org.h2.jdbcx.JdbcDataSource;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -155,6 +158,20 @@ class RegistroDaoJdbcTest {
         assertThat((java.sql.Time) fila[2]).isEqualTo(java.sql.Time.valueOf(LocalTime.of(9, 5, 0)));
         assertThat(fila[3]).isEqualTo("PUNTUAL");
         assertThat(fila[4]).isNull();
+    }
+
+    @Test
+    @DisplayName("consultaTabla con parametros enlaza las fechas con PreparedStatement")
+    void consulta_tabla_con_parametros_enlaza_las_fechas() {
+        dao.insertarEntrada(2, LUNES, LocalTime.of(9, 5, 0), "PUNTUAL");
+
+        ResultadoTabla resultado = dao.consultaTabla(
+                "SELECT id_empleado FROM registro_asistencia "
+                        + "WHERE fecha = ? AND estado_entrada = ?",
+                List.of(LUNES, "PUNTUAL"));
+
+        assertThat(resultado.getFilas()).hasSize(1);
+        assertThat(resultado.getFilas().get(0)[0]).isEqualTo(2);
     }
 
     @Test

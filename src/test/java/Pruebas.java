@@ -3,6 +3,7 @@ import cl.quimicaandina.asistencia.modelo.*;
 import cl.quimicaandina.asistencia.servicio.*;
 import cl.quimicaandina.asistencia.util.*;
 import java.time.*;
+import java.util.List;
 
 /** Regresión independiente de MySQL: límites horarios, estados y claves. */
 public class Pruebas {
@@ -25,6 +26,9 @@ public class Pruebas {
             registro.setHoraSalida(hora); registro.setEstadoSalida(estado);
         }
         public ResultadoTabla consultaTabla(String sql) { throw new UnsupportedOperationException(); }
+        public ResultadoTabla consultaTabla(String sql, List<Object> parametros) {
+            throw new UnsupportedOperationException();
+        }
         public int eliminarPorEmpleadoYFecha(int id, LocalDate fecha) { registro=null; return 1; }
     }
     public static void main(String[] args) {

@@ -81,27 +81,52 @@ public class RegistroDaoJdbc implements RegistroDao {
 
     @Override
     public ResultadoTabla consultaTabla(String sql) {
-        try (Connection conexion = Conexion.getConnection();
-             Statement sentencia = conexion.createStatement();
-             ResultSet rs = sentencia.executeQuery(sql)) {
+        return consultaTabla(sql, List.of());
+    }
 
-            int cantidad = rs.getMetaData().getColumnCount();
-            String[] columnas = new String[cantidad];
-            for (int i = 0; i < cantidad; i++) {
-                columnas[i] = rs.getMetaData().getColumnLabel(i + 1);
+    @Override
+    public ResultadoTabla consultaTabla(String sql, List<Object> parametros) {
+        try (Connection conexion = Conexion.getConnection();
+             PreparedStatement sentencia = conexion.prepareStatement(sql)) {
+            asignarParametros(sentencia, parametros);
+            try (ResultSet rs = sentencia.executeQuery()) {
+                return mapearResultado(rs);
             }
-            List<Object[]> filas = new ArrayList<>();
-            while (rs.next()) {
-                Object[] fila = new Object[cantidad];
-                for (int i = 0; i < cantidad; i++) {
-                    fila[i] = rs.getObject(i + 1);
-                }
-                filas.add(fila);
-            }
-            return new ResultadoTabla(columnas, filas);
         } catch (SQLException e) {
             throw new RuntimeException("Error al ejecutar consulta de reporte: " + e.getMessage(), e);
         }
+    }
+
+    /** Enlaza las fechas y horas como tipos JDBC; el resto viaja con setObject. */
+    private void asignarParametros(PreparedStatement sentencia, List<Object> parametros)
+            throws SQLException {
+        for (int i = 0; i < parametros.size(); i++) {
+            Object valor = parametros.get(i);
+            if (valor instanceof LocalDate fecha) {
+                sentencia.setDate(i + 1, java.sql.Date.valueOf(fecha));
+            } else if (valor instanceof LocalTime hora) {
+                sentencia.setTime(i + 1, java.sql.Time.valueOf(hora));
+            } else {
+                sentencia.setObject(i + 1, valor);
+            }
+        }
+    }
+
+    private ResultadoTabla mapearResultado(ResultSet rs) throws SQLException {
+        int cantidad = rs.getMetaData().getColumnCount();
+        String[] columnas = new String[cantidad];
+        for (int i = 0; i < cantidad; i++) {
+            columnas[i] = rs.getMetaData().getColumnLabel(i + 1);
+        }
+        List<Object[]> filas = new ArrayList<>();
+        while (rs.next()) {
+            Object[] fila = new Object[cantidad];
+            for (int i = 0; i < cantidad; i++) {
+                fila[i] = rs.getObject(i + 1);
+            }
+            filas.add(fila);
+        }
+        return new ResultadoTabla(columnas, filas);
     }
 
     @Override

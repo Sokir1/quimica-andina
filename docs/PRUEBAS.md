@@ -5,12 +5,13 @@ Química Andina: qué cubre cada clase, cómo ejecutarla y qué queda fuera de s
 alcance.
 
 La suite usa **JUnit 5**, **Mockito**, **AssertJ** y **H2**. Las pruebas de
-servicios no tocan la base de datos: los DAO se reemplazan por dobles. Las
-pruebas de integración de los DAO abren una base H2 en memoria con el mismo SQL
-que usa la aplicación. Las pruebas de componentes Swing corren con
-`-Djava.awt.headless=true` (configurado en el `pom.xml`) y pintan los paneles
-sobre imágenes, sin abrir ventanas reales. La suite separada `MariaDbAsistenciaIT`
-usa **Testcontainers** con MariaDB 11.4 y requiere Docker.
+servicios reemplazan los DAO por dobles, salvo las de reportes y DAO que ejecutan
+el SQL real contra una base H2 en memoria. Las pruebas de integración de los DAO
+abren la misma base H2 con el esquema de `schema-h2.sql`. Las pruebas de
+componentes Swing corren con `-Djava.awt.headless=true` (configurado en el
+`pom.xml`) y pintan los paneles sobre imágenes, sin abrir ventanas reales. La
+suite separada `MariaDbAsistenciaIT` usa **Testcontainers** con MariaDB 11.4 y
+requiere Docker.
 
 ## Resumen
 
@@ -18,7 +19,10 @@ usa **Testcontainers** con MariaDB 11.4 y requiere Docker.
 | --- | --- | ---: | --- |
 | `ServicioAsistenciaTest` | Unitaria (Mockito) | 19 | Reglas V1–V6, bordes de hora por defecto, camino feliz y parámetros inválidos |
 | `ServicioAsistenciaTurnosTest` | Unitaria (Mockito) | 26 | V5/V6 con turnos temprano, estándar y tarde; respaldos y feriados |
-| `ServicioUsuariosTest` | Unitaria (Mockito) | 16 | Alta, duplicados, login, roles, migración de hash, borrado lógico y reactivación |
+| `ServicioUsuariosTest` | Unitaria (Mockito + `Clock`) | 21 | Alta, duplicados, login genérico, bloqueo, política de 8, roles, migración de hash, borrado lógico, reactivación y auditoría |
+| `ServicioAuditoriaTest` | Unitaria (Mockito) | 6 | Eventos de login y empleados, recorte de columnas y mejor esfuerzo |
+| `ServicioReportesTest` | Unitaria (Mockito) | 11 | SQL de reportes, filtros opcionales, parámetros, mapeo y rango inválido |
+| `ServicioReportesH2Test` | Integración H2 aislada | 7 | `LEFT JOIN` del resumen, salidas sin marcar, inasistencias y fechas |
 | `PasswordUtilTest` | Unitaria (sin mocks) | 7 | PBKDF2 con sal, verificación, hash corrupto y compatibilidad SHA-256 |
 | `EmpleadoDaoJdbcTest` | Integración (`@Tag("integration")`) | 5 | `activo` persistido al modificar, reactivación y JOIN de listado |
 | `FeriadoDaoJdbcTest` | Integración (`@Tag("integration")`) | 3 | Búsqueda por fecha y listado del calendario V5 |
@@ -30,12 +34,14 @@ usa **Testcontainers** con MariaDB 11.4 y requiere Docker.
 | `ExportadorCsvTest` | Componentes headless | 3 | Escapado RFC 4180, BOM, orden visible y tabla vacía |
 | `PanelMensajeTest` | Componentes headless | 3 | Visibilidad, tipo, escapado HTML y pintado del banner |
 | `SchemaMigrationsTest` | Unitaria (H2 + archivos) | 7 | Versiones consecutivas, copias sincronizadas, snapshot y SQL H2 |
-| `RegistroDaoJdbcTest` | Integración (`@Tag("integration")`) | 9 | Mapeo JDBC real contra H2 en modo MySQL |
+| `ArchitectureRulesTest` | Unitaria (archivos) | 7 | Reglas de dependencia entre capas y ausencia de salida por consola |
+| `PasswordSecurityTest` | Unitaria (sin mocks) | 12 | Contrato PBKDF2, sal e iteraciones, hashes heredados y formatos inválidos |
+| `RegistroDaoJdbcTest` | Integración (`@Tag("integration")`) | 10 | Mapeo JDBC real contra H2 en modo MySQL, incluida la consulta parametrizada |
 | `TurnoDaoJdbcTest` | Integración (`@Tag("integration")`) | 3 | Turno asignado al empleado mediante JOIN |
-| **Total** | | **116** | 96 unitarias (incluye UI headless) + 20 de integración |
+| **Total** | | **157** | 124 en el ciclo corto + 23 con `-Pintegration` |
 
 Fuera de ese total, `MariaDbAsistenciaIT` suma 8 pruebas de integración real con
-Testcontainers y MariaDB 11.4 (Flyway V1..V5, DAO, vistas y restricciones). Se
+Testcontainers y MariaDB 11.4 (Flyway V1..V6, DAO, vistas y restricciones). Se
 ejecuta con `.\mvnw.cmd verify -Pintegration -Dtest=MariaDbAsistenciaIT` y en el
 job de CI dedicado.
 
@@ -76,18 +82,56 @@ abre conexiones.
 
 ## `ServicioUsuariosTest`
 
-El servicio instancia sus DAO JDBC en campos privados sin inyección por
-constructor. Para no modificar `src/main/java`, la prueba intercepta la
-construcción de `EmpleadoDaoJdbc` con `mockConstruction` de Mockito y opera
-contra ese doble. Los DAO de área y turno se construyen realmente, pero no
-abren conexión mientras no se invocan.
+El servicio recibe `EmpleadoDao`, `AreaDao`, `TurnoDao`, `ServicioAuditoria` y
+`Clock` por constructor. Los DAO y la auditoría son mocks de Mockito, y el
+reloj es un `Clock` mutable de prueba, así que el bloqueo de quince minutos se
+verifica sin esperar.
 
 | Grupo | Casos |
 | --- | --- |
-| Alta (GU-01) | Alta válida con hash PBKDF2 y `activo=true`; correo duplicado; RUN duplicado; clave de 5 caracteres; empleado sin área |
-| Login (RF-1) | Credenciales válidas con rol `EMPLEADO`; rol `ADMINISTRADOR`; correo desconocido; usuario desactivado; clave incorrecta; hash SHA-256 heredado migrado a PBKDF2 |
+| Alta (GU-01) | Alta válida con hash PBKDF2, `activo=true` y evento auditado; correo duplicado; RUN duplicado; clave de 7 y de 8 caracteres; empleado sin área |
+| Login (RF-1) | Credenciales válidas y rol; rol `ADMINISTRADOR`; correo desconocido, usuario desactivado y clave incorrecta con el **mismo mensaje genérico**; hash SHA-256 heredado migrado a PBKDF2 |
+| Bloqueo | Cinco fallos bloquean incluso la clave correcta; a los quince minutos el acceso se libera; un login correcto limpia los fallos; el bloqueo también aplica a correos inexistentes |
+| Política | La clave nueva o cambiada exige al menos 8 caracteres; sin clave nueva se conserva el hash |
 | Modificación (GU-02) | Sin clave nueva no se actualiza el hash; con clave nueva se guarda PBKDF2; sin trabajador seleccionado se rechaza |
-| Borrado (GU-03) | `eliminarEmpleado` llama a `cambiarActivo(id, false)`; `activarEmpleado` llama a `cambiarActivo(id, true)`; nunca borra filas |
+| Borrado (GU-03) | `eliminarEmpleado` llama a `cambiarActivo(id, false)`, nunca borra filas y audita el actor; `activarEmpleado` llama a `cambiarActivo(id, true)` |
+
+## `ServicioAuditoriaTest`
+
+Verifica que cada evento llegue al `AuditoriaDao` con el actor, la acción y el
+detalle esperados: login exitoso y fallido, alta, modificación, desactivación.
+También comprueba el reemplazo de un actor vacío por `sistema`, el recorte a las
+longitudes de columna (120/60/500) y que un fallo del DAO no interrumpa la
+operación de negocio.
+
+## `ServicioReportesTest`
+
+Prueba la capa tipada con un `RegistroDao` mockeado:
+
+| Caso | Qué comprueba |
+| --- | --- |
+| Atrasos sin rango | SQL sobre la vista sin filtros y mapeo de `java.sql.Date`/`Time` |
+| Atrasos con rango | `BETWEEN ? AND ?` y parámetros `LocalDate` en orden |
+| Un solo extremo | `>= ?` o `<= ?` según corresponda |
+| Salidas, inasistencias y registros | Columnas, alias y conversión a `record` |
+| Resumen | Consulta de días con registro, denominador del porcentaje y métricas |
+| Resumen sin días | Porcentaje nulo y cero salidas sin marcar inventadas |
+| Rango invertido | `ExcepcionNegocio` sin consultar el DAO |
+| Reporte vacío | Columnas conservadas y `ResultadoTabla` vacío |
+
+## `ServicioReportesH2Test`
+
+Ejecuta las consultas reales contra H2 con seis empleados (uno inactivo y uno
+sin registros) y marcaciones dentro y fuera del período. El caso principal es la
+corrección del `LEFT JOIN`:
+
+- un empleado sin registros tiene `dias_registrados = 0` y
+  `salidas_sin_marcar = 0`;
+- un empleado con entrada sin salida sí cuenta una salida sin marcar;
+- el empleado inactivo no aparece;
+- un registro fuera del rango no se cuenta si se filtra el período;
+- sin días con registros el porcentaje es `NULL`, no `0` inventado;
+- atrasos, inasistencias y registros respetan `desde`/`hasta`.
 
 ## `PasswordUtilTest`
 
@@ -99,11 +143,10 @@ abren conexión mientras no se invocan.
 | Hash SHA-256 histórico | Se acepta en minúsculas y mayúsculas; una clave distinta se rechaza |
 | Hash corrupto | Diez formatos malformados (vacío, sin `$`, iteraciones no numéricas, Base64 inválido, longitudes incorrectas) devuelven `false` sin lanzar excepción |
 | Parámetros nulos | Clave nula o hash nulo devuelven `false` |
-| Clave corta | `PasswordUtil` no impone longitud mínima; la política de 6 caracteres vive en `ServicioUsuarios` |
+| Clave corta | `PasswordUtil` no impone longitud mínima; la política de 8 caracteres vive en `ServicioUsuarios` |
 
 Las iteraciones reales de PBKDF2 son 600 000, por lo que esta clase tarda unos
-20 segundos: es el costo deliberado de un hash lento, no un problema de la
-prueba.
+segundos: es el costo deliberado de un hash lento, no un problema de la prueba.
 
 ## Pruebas de componentes Swing (headless)
 
@@ -139,8 +182,8 @@ Verifica la deuda #9 sin MariaDB ni Docker:
 
 Se ejecuta solo con el perfil `integration`. Crea en memoria un esquema H2 con
 `src/test/resources/schema-h2.sql`, equivalente al de MariaDB para las tablas
-que usan los DAO (`area`, `turno`, `empleado`, `registro_asistencia` y
-`feriado`):
+que usan el DAO, los reportes y la auditoría (`area`, `turno`, `empleado`,
+`registro_asistencia`, `feriado` y `auditoria_evento`, más las tres vistas):
 
 | Caso | Qué comprueba |
 | --- | --- |
@@ -151,7 +194,8 @@ que usan los DAO (`area`, `turno`, `empleado`, `registro_asistencia` y
 | Guarda de hora | Una salida anterior a la entrada es rechazada y no modifica la fila |
 | Doble salida | La segunda actualización es rechazada y conserva la primera |
 | Unicidad | Dos entradas el mismo día violan el `UNIQUE (id_empleado, fecha)` |
-| Reportes | `consultaTabla` devuelve nombres de columna y filas con sus tipos JDBC |
+| Reportes | `consultaTabla(String)` devuelve nombres de columna y filas con sus tipos JDBC |
+| Parámetros | `consultaTabla(String, List)` liga `LocalDate` y cadenas con `PreparedStatement` |
 | Limpieza | `eliminarPorEmpleadoYFecha` borra y devuelve las filas afectadas |
 
 `Conexion` lee `db.url`, `db.user` y `db.password` al inicializarse. `H2TestDb`
@@ -183,10 +227,10 @@ inexistente devuelve `null` y que `listarTodos` respeta el orden.
 ## Cómo ejecutar
 
 ```powershell
-# Ciclo corto: pruebas unitarias y de componentes headless (96 tests)
+# Ciclo corto: pruebas unitarias y de componentes headless (124 tests)
 .\mvnw.cmd -B test
 
-# Todas las pruebas, incluidas las de integración H2 (116 tests)
+# Todas las pruebas, incluidas las de integración H2 (157 tests)
 .\mvnw.cmd -B test -Pintegration
 
 # Una clase o un método concreto
@@ -194,14 +238,14 @@ inexistente devuelve `null` y que `listarTodos` respeta el orden.
 .\mvnw.cmd -B test -Dtest=VistaLoginTest#login_valido_corre_fuera_del_edt_y_entrega_el_empleado
 ```
 
-La salida esperada termina así:
+La salida esperada del ciclo corto termina así:
 
 ```text
-[INFO] Tests run: 96, Failures: 0, Errors: 0, Skipped: 0
+[INFO] Tests run: 124, Failures: 0, Errors: 0, Skipped: 0
 [INFO] BUILD SUCCESS
 ```
 
-Con `-Pintegration` el conteo sube a 116. `.\mvnw.cmd -B verify` agrega el
+Con `-Pintegration` el conteo sube a 157. `.\mvnw.cmd -B verify` agrega el
 informe de cobertura JaCoCo en `target/site/jacoco/index.html` y el análisis de
 SpotBugs.
 
@@ -217,53 +261,47 @@ SpotBugs.
   compara pixel a pixel una ventana completa ni se prueba el cambio de tema.
 - **Punto de entrada `Principal`**: solo configura el Look and Feel y abre el
   login; no contiene reglas de negocio.
-- **`PruebaHumo`**: requiere una base MariaDB real, la variable
-  `ALLOW_DEMO_DB_TEST=true` y modifica datos. Es una prueba de humo manual, no
-  parte de Maven.
-- **`AreaDaoJdbc` y reportes SQL**: `EmpleadoDaoJdbc`, `FeriadoDaoJdbc`,
-  `TurnoDaoJdbc` y `RegistroDaoJdbc` ya tienen pruebas de integración; quedan
-  fuera `AreaDaoJdbc` y las consultas embebidas de reportes.
+- **`AuditoriaDaoJdbc`**: no hay una prueba de integración que inserte y
+  consulte eventos reales; `ServicioAuditoriaTest` usa un doble y el esquema H2
+  cubre la tabla `auditoria_evento`.
+- **`AreaDaoJdbc`**: `EmpleadoDaoJdbc`, `FeriadoDaoJdbc`, `TurnoDaoJdbc`,
+  `RegistroDaoJdbc` y `ServicioReportes` tienen pruebas contra H2 o dobles;
+  queda fuera `AreaDaoJdbc`.
 - **`Pruebas.java`**: el `main` histórico con `System.out` sigue en
   `src/test/java` porque el build lo compila sin problema, pero Surefire no lo
   ejecuta (su nombre no coincide con los patrones `*Test`/`Test*`).
-- **Vistas SQL y migraciones Flyway**: el esquema H2 replica `feriado` y las
-  tablas de los DAO, pero no ejecuta las migraciones MariaDB ni valida las
-  vistas de reporte.
-- **MariaDB real y Testcontainers**: la suite rápida y las pruebas de DAO usan
-  H2. `MariaDbAsistenciaIT`, etiquetada aparte y ejecutada por el job
-  `integration-mariadb`, aplica Flyway V1..V5 y valida los DAO, las vistas y las
-  restricciones contra MariaDB 11.4 real; requiere Docker y no forma parte de
-  `mvn test -Pintegration`.
+- **Vistas SQL y migraciones Flyway**: el esquema H2 replica las tablas, las tres
+  vistas y las restricciones, pero no aplica las migraciones MariaDB;
+  `MariaDbAsistenciaIT` es quien ejecuta Flyway real.
+- **MariaDB real y Testcontainers**: `MariaDbAsistenciaIT`, etiquetada aparte y
+  ejecutada por el job `integration-mariadb`, aplica Flyway V1..V6 y valida los
+  DAO, las vistas y las restricciones contra MariaDB 11.4 real; requiere Docker
+  y no forma parte de `mvn test -Pintegration`.
 
 ## Discrepancias encontradas en la lógica
 
-1. **`ServicioUsuarios` no permite inyectar DAO.** Sus tres DAO son campos
-   `private final` inicializados con `new ...Jdbc()`. Se probó con
-   `mockConstruction` para no tocar `src/main/java`; lo recomendable sería un
-   constructor que reciba `EmpleadoDao`, `AreaDao` y `TurnoDao`.
-2. **La longitud mínima de contraseña no está en `PasswordUtil`.** El enunciado
-   la ubicaba en `PasswordUtilTest`, pero la utilidad acepta cualquier longitud;
-   la regla de 6 caracteres se aplica en `ServicioUsuarios.validarDatos`. La
-   prueba unitaria documenta que la utilidad hashea claves cortas y
-   `ServicioUsuariosTest` cubre el rechazo real.
-3. **Un momento nulo produce `NullPointerException`.** `marcarEntrada` y
+1. **La longitud mínima de contraseña no está en `PasswordUtil`.** La utilidad
+   acepta cualquier longitud; la regla de 8 caracteres se aplica en
+   `ServicioUsuarios.validarDatos` y en el diálogo de la UI, que reutiliza la
+   constante del servicio. La prueba unitaria documenta que `PasswordUtil`
+   hashea claves cortas.
+2. **Un momento nulo produce `NullPointerException`.** `marcarEntrada` y
    `marcarSalida` validan el argumento con `Objects.requireNonNull`, de modo que
    el fallo es inmediato y explícito; se mantiene como `NullPointerException`
    porque el contrato del servicio recibe un `LocalDateTime` obligatorio.
-4. **El servicio no valida que el empleado exista.** Si el DAO no encuentra
+3. **El servicio no valida que el empleado exista.** Si el DAO no encuentra
    registro, el servicio inserta la entrada y la FK de la base es la última
    barrera. Se documenta con una prueba de caracterización; no se cambió el
    código.
-5. **Los límites de V5 y V6 dependen del turno.** El servicio usa
-   `turno.hora_entrada` y `turno.hora_salida`, y cae en 09:30:00/17:30:00
-   cuando el empleado no tiene turno. La comparación conserva los bordes
-   inclusivos: la hora exacta del turno es puntual/normal y un segundo antes de
-   la salida es anticipada.
-6. **Salida igual a la entrada rechazada.** La condición
+4. **Los límites de V5 y V6 dependen del turno.** El servicio usa
+   `turno.hora_entrada` y `turno.hora_salida`, y cae en 09:30:00/17:30:00 cuando
+   el empleado no tiene turno. La comparación conserva los bordes inclusivos: la
+   hora exacta del turno es puntual/normal y un segundo antes de la salida es
+   anticipada.
+5. **Salida igual a la entrada rechazada.** La condición
    `!hora.isAfter(registro.getHoraEntrada())` también rechaza el empate, no solo
    una salida anterior. Es más estricto que el texto «salida anterior a la
    entrada»; se documenta con una prueba propia.
-7. **El Javadoc de `Empleado` sigue diciendo SHA-256.** La implementación ya usa
-   PBKDF2 con migración automática de hashes históricos. Es un desajuste de
-   documentación en `src/main/java`, no de comportamiento; no se modificó por
-   las reglas de la tarea.
+6. **El bloqueo de login es local al proceso.** No hay un almacén compartido ni
+   rate limiting centralizado; reiniciar la aplicación libera los bloqueos. Está
+   documentado en `SECURITY.md` como limitación conocida.
