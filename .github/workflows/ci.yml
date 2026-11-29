@@ -151,4 +151,4 @@ jobs:
         # Surefire con -Dtest=NONE (y -DfailIfNoTests=false para que no falle) y
         # se limita Failsafe con -Dit.test, de modo que MariaDbAsistenciaIT corre
         # una sola vez, en la JVM aparte del ciclo verify.
-        run: ./mvnw -B -ntp verify -Pintegration -Dtest=NONE -DfailIfNoTests=false -Dit.test=MariaDbAsistenciaIT
+        run: ./mvnw -B -ntp verify -Pintegration -Dtest=NONE -Dsurefire.failIfNoSpecifiedTests=false -Dit.test=MariaDbAsistenciaIT
