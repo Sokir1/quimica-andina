@@ -120,3 +120,33 @@ jobs:
         # se conecten a un servidor real; las pruebas con Testcontainers levantan
         # su propio contenedor y no dependen de este servicio.
         run: ./mvnw -B -ntp verify -Pintegration
+
+  integration-mariadb:
+    name: Integración real con MariaDB 11.4 (Testcontainers)
+    # Los runners ubuntu-latest traen Docker, así que Testcontainers levanta su
+    # propio MariaDB 11.4. No hace falta un `services:` externo: la prueba
+    # migra y valida su contenedor aislado.
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    steps:
+      - name: Descargar el código
+        uses: actions/checkout@v4
+
+      - name: Configurar JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+
+      - name: Preparar Maven Wrapper
+        run: |
+          sed -i 's/\r$//' mvnw
+          chmod +x mvnw
+
+      - name: Ejecutar la suite Testcontainers contra MariaDB real
+        # El perfil `integration` del pom vacía `excludedGroups`, que es el
+        # mecanismo que expone el proyecto para incluir estas pruebas. -Dtest
+        # limita la ejecución a la suite de Testcontainers de esta tarea.
+        run: ./mvnw -B verify -Pintegration -Dtest=MariaDbAsistenciaIT
