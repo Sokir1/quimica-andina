@@ -1,7 +1,5 @@
 package cl.quimicaandina.asistencia.ui;
 
-import cl.quimicaandina.asistencia.dao.RegistroDao;
-import cl.quimicaandina.asistencia.dao.RegistroDaoJdbc;
 import cl.quimicaandina.asistencia.modelo.Empleado;
 import cl.quimicaandina.asistencia.servicio.ServicioAsistencia;
 import java.awt.BorderLayout;
@@ -15,7 +13,6 @@ import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
 import java.awt.GridLayout;
 import java.awt.Insets;
-import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
@@ -40,7 +37,6 @@ final class VistaTrabajador extends JPanel {
 
     private final Empleado empleado;
     private final ServicioAsistencia servicioAsistencia;
-    private final transient RegistroDao registroDao;
     private final Runnable alCerrarSesion;
     private final Runnable alAlternarTema;
     private final boolean modoDemo;
@@ -61,16 +57,14 @@ final class VistaTrabajador extends JPanel {
 
     VistaTrabajador(Empleado empleado, Runnable alCerrarSesion, Runnable alAlternarTema,
             boolean modoDemo) {
-        this(empleado, alCerrarSesion, alAlternarTema, modoDemo,
-                new ServicioAsistencia(), new RegistroDaoJdbc());
+        this(empleado, alCerrarSesion, alAlternarTema, modoDemo, new ServicioAsistencia());
     }
 
     /** Constructor con dependencias inyectables para las pruebas de componentes. */
     VistaTrabajador(Empleado empleado, Runnable alCerrarSesion, Runnable alAlternarTema,
-            boolean modoDemo, ServicioAsistencia servicioAsistencia, RegistroDao registroDao) {
+            boolean modoDemo, ServicioAsistencia servicioAsistencia) {
         this.empleado = Objects.requireNonNull(empleado, "empleado");
         this.servicioAsistencia = Objects.requireNonNull(servicioAsistencia, "servicioAsistencia");
-        this.registroDao = Objects.requireNonNull(registroDao, "registroDao");
         this.alCerrarSesion = alCerrarSesion;
         this.alAlternarTema = alAlternarTema;
         this.modoDemo = modoDemo;
@@ -331,8 +325,7 @@ final class VistaTrabajador extends JPanel {
 
     private void actualizarEstadoDia() {
         TareasUI.ejecutar(this,
-                () -> registroDao.buscarPorEmpleadoYFecha(
-                        empleado.getIdEmpleado(), LocalDate.now()),
+                () -> servicioAsistencia.estadoDelDia(empleado.getIdEmpleado()),
                 registro -> {
                     if (registro == null) {
                         mostrarEstadoDia(null, null, null, null,

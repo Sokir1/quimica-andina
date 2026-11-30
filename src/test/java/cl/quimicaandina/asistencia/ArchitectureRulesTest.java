@@ -52,6 +52,20 @@ class ArchitectureRulesTest {
             "java.awt",
             "java.sql");
 
+    private static final List<String> PROHIBIDOS_EN_UI = List.of(
+            PAQUETE_RAIZ + ".dao");
+
+    /**
+     * Unica excepcion de la capa ui: {@code ResultadoTabla} es un DTO de solo
+     * datos que comparten los reportes de administracion y los datos de
+     * demostracion. El portal del trabajador ya no usa ningun DAO. Mover ese DTO
+     * toca {@code ServicioReportes} y {@code VistaAdmin}, fuera del alcance de
+     * este cambio; la excepcion queda explicita para que un import nuevo de dao
+     * siga fallando.
+     */
+    private static final List<String> PERMITIDOS_EN_UI = List.of(
+            PAQUETE_RAIZ + ".dao.ResultadoTabla");
+
     private static final Pattern PATRON_IMPORT =
             Pattern.compile("(?m)^\\s*import\\s+(?:static\\s+)?([\\w.*]+)\\s*;");
 
@@ -86,6 +100,17 @@ class ArchitectureRulesTest {
     @DisplayName("servicio no importa ui, javax.swing, java.awt ni java.sql")
     void servicio_no_depende_de_presentacion_ni_de_jdbc() {
         assertSinDependenciasProhibidas("servicio", PROHIBIDOS_EN_SERVICIO);
+    }
+
+    @Test
+    @DisplayName("ui no importa el paquete dao (solo se tolera el DTO ResultadoTabla)")
+    void ui_no_depende_de_la_capa_de_persistencia() {
+        List<Fuente> fuentes = leerCapa("ui");
+        assertThat(fuentes).as("archivos .java en la capa ui").isNotEmpty();
+        assertThat(buscarViolaciones(fuentes, "ui", PROHIBIDOS_EN_UI, PERMITIDOS_EN_UI))
+                .as("violaciones de dependencia en la capa ui; unico import permitido de dao: %s",
+                        PERMITIDOS_EN_UI)
+                .isEmpty();
     }
 
     @Test
@@ -181,6 +206,18 @@ class ArchitectureRulesTest {
         assertThat(buscarViolaciones(List.of(sintetica), "dao", PROHIBIDOS_EN_DAO))
                 .as("dao puede usar java.sql, modelo y sus propias interfaces")
                 .isEmpty();
+
+        Fuente uiSintetica = new Fuente(
+                "ui/EjemploUI.java",
+                List.of(PAQUETE_RAIZ + ".dao.RegistroDao",
+                        PAQUETE_RAIZ + ".dao.ResultadoTabla"),
+                "");
+        List<String> violacionesUi =
+                buscarViolaciones(List.of(uiSintetica), "ui", PROHIBIDOS_EN_UI, PERMITIDOS_EN_UI);
+        assertThat(violacionesUi)
+                .as("ui no puede importar DAOs; el DTO ResultadoTabla queda tolerado")
+                .hasSize(1);
+        assertThat(violacionesUi.get(0)).contains("RegistroDao");
     }
 
     private static void assertSinDependenciasProhibidas(String capa, List<String> paquetesProhibidos) {
@@ -193,11 +230,17 @@ class ArchitectureRulesTest {
 
     private static List<String> buscarViolaciones(
             List<Fuente> fuentes, String capa, List<String> paquetesProhibidos) {
+        return buscarViolaciones(fuentes, capa, paquetesProhibidos, List.of());
+    }
+
+    private static List<String> buscarViolaciones(List<Fuente> fuentes, String capa,
+            List<String> paquetesProhibidos, List<String> importsPermitidos) {
         List<String> violaciones = new ArrayList<>();
         for (Fuente fuente : fuentes) {
             for (String importado : fuente.imports()) {
                 for (String prohibido : paquetesProhibidos) {
-                    if (importaPaquete(importado, prohibido)) {
+                    if (importaPaquete(importado, prohibido)
+                            && !importsPermitidos.contains(importado)) {
                         violaciones.add(fuente.rutaRelativa() + " importa " + importado
                                 + " (prohibido para " + capa + ": " + prohibido + ")");
                     }

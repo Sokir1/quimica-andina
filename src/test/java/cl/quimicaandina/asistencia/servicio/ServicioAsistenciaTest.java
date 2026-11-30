@@ -55,6 +55,37 @@ class ServicioAsistenciaTest {
     }
 
     // ------------------------------------------------------------------
+    // Estado del dia: consulta de solo lectura del portal del trabajador
+    // ------------------------------------------------------------------
+
+    @Test
+    @DisplayName("estadoDelDia devuelve el registro del dia y delega la consulta en el DAO")
+    void estado_del_dia_devuelve_el_registro_del_dia() {
+        RegistroAsistencia registro = registroConEntrada(LocalTime.of(8, 55));
+        when(registroDao.buscarPorEmpleadoYFecha(7, LUNES)).thenReturn(registro);
+
+        assertThat(servicio.estadoDelDia(7, LUNES)).isSameAs(registro);
+        verify(registroDao).buscarPorEmpleadoYFecha(7, LUNES);
+    }
+
+    @Test
+    @DisplayName("estadoDelDia devuelve null cuando el empleado aun no tiene registro")
+    void estado_del_dia_sin_registro_devuelve_null() {
+        when(registroDao.buscarPorEmpleadoYFecha(7, LUNES)).thenReturn(null);
+
+        assertThat(servicio.estadoDelDia(7, LUNES)).isNull();
+    }
+
+    @Test
+    @DisplayName("Parametro nulo: estadoDelDia sin fecha falla con NullPointerException")
+    void estado_del_dia_con_fecha_nula_falla() {
+        assertThatNullPointerException()
+                .isThrownBy(() -> servicio.estadoDelDia(7, null));
+
+        verifyNoInteractions(registroDao);
+    }
+
+    // ------------------------------------------------------------------
     // V1: doble entrada
     // ------------------------------------------------------------------
 
