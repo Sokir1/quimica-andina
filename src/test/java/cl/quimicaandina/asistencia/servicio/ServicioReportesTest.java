@@ -40,6 +40,9 @@ class ServicioReportesTest {
 
     private static final LocalDate LUNES = LocalDate.of(2026, 10, 5);
     private static final LocalDate MARTES = LocalDate.of(2026, 10, 6);
+    private static final LocalDate VIERNES = LocalDate.of(2026, 10, 2);
+    private static final LocalDate SABADO = LocalDate.of(2026, 10, 3);
+    private static final LocalDate DOMINGO = LocalDate.of(2026, 10, 4);
 
     private RegistroDao registroDao;
     private ServicioReportes servicio;
@@ -159,9 +162,26 @@ class ServicioReportesTest {
                 .contains("LEFT JOIN registro_asistencia r")
                 .contains("d.fecha BETWEEN ? AND ?")
                 .contains("d.fecha >= e.fecha_contratacion")
-                .contains("DAYOFWEEK(d.fecha) BETWEEN 2 AND 6")
-                .contains("NOT EXISTS (SELECT 1 FROM feriado f WHERE f.fecha = d.fecha)");
+                .contains("NOT EXISTS (SELECT 1 FROM feriado f WHERE f.fecha = d.fecha)")
+                .doesNotContain("DAYOFWEEK");
         assertThat(parametros.getValue()).containsExactly(LUNES, LUNES);
+    }
+
+    @Test
+    @DisplayName("Inasistencias: descarta sábado y domingo en Java, sin depender del SQL")
+    void inasistencias_descartan_fin_de_semana_en_java() {
+        when(registroDao.consultaTabla(anyString(), anyList())).thenReturn(tabla(
+                new String[] {"RUN", "Empleado", "Fecha_faltante"},
+                new Object[] {"1-9", "Ana Perez", java.sql.Date.valueOf(VIERNES)},
+                new Object[] {"1-9", "Ana Perez", java.sql.Date.valueOf(SABADO)},
+                new Object[] {"1-9", "Ana Perez", java.sql.Date.valueOf(DOMINGO)},
+                new Object[] {"1-9", "Ana Perez", java.sql.Date.valueOf(LUNES)}));
+
+        ReporteTabla<Inasistencia> reporte = servicio.inasistencias(VIERNES, LUNES);
+
+        assertThat(reporte.filas()).containsExactly(
+                new Inasistencia("1-9", "Ana Perez", VIERNES),
+                new Inasistencia("1-9", "Ana Perez", LUNES));
     }
 
     @Test
