@@ -138,14 +138,21 @@ de la empresa debe estar en el truststore de la JVM.
 Aplicación:
 
 ```powershell
-java -jar target\asistencia-2.0.0-jar-with-dependencies.jar
+# El script resuelve el fat jar más reciente de target; no fija la versión.
+.\scripts\run.ps1
 ```
 
 Migrador suelto (sin abrir la interfaz):
 
 ```powershell
-java -cp target\asistencia-2.0.0-jar-with-dependencies.jar cl.quimicaandina.asistencia.db.Migrador
+$jar = (Get-ChildItem target\asistencia-*-jar-with-dependencies.jar |
+        Sort-Object LastWriteTime | Select-Object -Last 1).FullName
+java -cp $jar cl.quimicaandina.asistencia.db.Migrador
 ```
+
+El jar versionado queda en `target\asistencia-<versión>-jar-with-dependencies.jar`;
+los scripts lo ubican solos, así que subir la versión en `pom.xml` no obliga a
+editar los comandos.
 
 El arranque normal de `Principal` ejecuta `Migrador.migrar()` antes de abrir el
 login, salvo que se indique `-Dmigrar=false` o `SKIP_MIGRATIONS=true`. Es
@@ -190,7 +197,7 @@ queda en el historial y en la lista de procesos. Usá variables de entorno,
 docker compose up -d db
 docker compose ps
 .\scripts\migrate.ps1
-java -jar target\asistencia-2.0.0-jar-with-dependencies.jar
+.\scripts\run.ps1
 ```
 
 Esperá a que `docker compose ps` muestre `healthy` antes de migrar. El script
@@ -230,7 +237,7 @@ La aplicación registra por consola con Logback. Para diagnóstico temporal:
 
 ```powershell
 $env:LOG_LEVEL = 'DEBUG'
-java -jar target\asistencia-2.0.0-jar-with-dependencies.jar
+.\scripts\run.ps1
 ```
 
 No dejes `DEBUG` en producción: puede exponer detalles de SQL y datos. Si
@@ -238,7 +245,7 @@ necesitás conservar la salida:
 
 ```powershell
 New-Item -ItemType Directory -Force .\logs | Out-Null
-java -jar target\asistencia-2.0.0-jar-with-dependencies.jar *> "logs\asistencia-$(Get-Date -Format yyyyMMdd-HHmmss).log"
+.\scripts\run.ps1 *> "logs\asistencia-$(Get-Date -Format yyyyMMdd-HHmmss).log"
 ```
 
 ### 4.4 Cuentas de demostración

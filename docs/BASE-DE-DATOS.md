@@ -365,7 +365,10 @@ $env:DB_URL = 'jdbc:mariadb://localhost:3307/sistema_asistencia'
 $env:DB_USER = 'asistencia'
 $env:DB_PASSWORD = '<la misma MARIADB_PASSWORD de .env>'
 
-java -cp target\asistencia-2.0.0-jar-with-dependencies.jar cl.quimicaandina.asistencia.db.Migrador
+# Sin el script hay que ubicar el fat jar: su nombre lleva la versión del pom.
+$jar = (Get-ChildItem target\asistencia-*-jar-with-dependencies.jar |
+        Sort-Object LastWriteTime | Select-Object -Last 1).FullName
+java -cp $jar cl.quimicaandina.asistencia.db.Migrador
 ```
 
 `Migrador` usa por defecto `jdbc:mariadb://localhost:3307/sistema_asistencia` y
@@ -386,7 +389,7 @@ Para el contenedor de este repositorio:
 $env:DB_URL = 'jdbc:mariadb://localhost:3307/sistema_asistencia'
 $env:DB_USER = 'asistencia'
 $env:DB_PASSWORD = '<la misma MARIADB_PASSWORD de .env>'
-java -jar target\asistencia-2.0.0-jar-with-dependencies.jar
+.\scripts\run.ps1
 ```
 
 > `Conexion.URL` usa por defecto

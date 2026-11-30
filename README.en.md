@@ -255,13 +255,13 @@ password compatibility, the layered architecture, the migration set, and the Swi
 panels in headless mode. It needs no database and no display.
 
 ```bash
-# Fast suite: 145 tests (rules, passwords, reports, migrations and headless UI)
+# Fast suite: 147 tests (rules, passwords, reports, migrations and headless UI)
 ./mvnw -B test
 
 # Full verification: tests, packaging, coverage and static analysis
 ./mvnw -B verify
 
-# Complete suite: 173 tests, adding the H2 DAOs and real MariaDB 11.4 (Docker)
+# Complete suite: 175 tests, adding the H2 DAOs and real MariaDB 11.4 (Docker)
 ./mvnw -B verify -Pintegration
 ```
 
@@ -279,8 +279,8 @@ service rules and the database constraints. Testcontainers is disabled when Dock
 is not available, so the profile still passes on a machine without it (the seven
 MariaDB cases are skipped).
 
-The totals below were measured on the final commit: **145** tests in
-`clean verify` and **173** in `verify -Pintegration` (166 + 7).
+Current totals: **147** tests in `clean verify` and **175** in `verify -Pintegration`
+(168 + 7).
 
 CI runs the fast suite on a Java 21/25 matrix, uploads the JaCoCo report and the fat
 jar, and runs the integration profile in a dedicated job plus the

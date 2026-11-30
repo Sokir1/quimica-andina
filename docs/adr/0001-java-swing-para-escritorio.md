@@ -20,7 +20,7 @@ El problema es elegir una tecnología de interfaz que permita construir formular
 
 ## Decisión
 
-Se usa **Java Swing** para la interfaz de escritorio. La aplicación se empaqueta como jar ejecutable con dependencias (`target/asistencia-2.0.0-jar-with-dependencies.jar`) y se ejecuta con JDK 21. La navegación es simple: login, panel de administración y portal del trabajador, con un Look and Feel configurado en `Principal`.
+Se usa **Java Swing** para la interfaz de escritorio. La aplicación se empaqueta como jar ejecutable con dependencias (`target/asistencia-<versión>-jar-with-dependencies.jar`) y se ejecuta con JDK 21. La navegación es simple: login, panel de administración y portal del trabajador, con un Look and Feel configurado en `Principal`.
 
 Swing permite reutilizar el mismo lenguaje y el mismo proceso que el resto del sistema, sin agregar un servidor ni un runtime separado. Para este dominio acotado, los componentes estándar (`JFrame`, `JTable`, `JOptionPane`, `GridBagLayout`) cubren los formularios y reportes necesarios.
 

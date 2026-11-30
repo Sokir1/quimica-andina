@@ -9,7 +9,8 @@ de asistencia laboral y debe tratarse con el mismo cuidado.
 
 | Versión | Soporte |
 | --- | --- |
-| 2.x | Sí. Se aplican correcciones sobre la rama `main`. |
+| 3.x | Sí. Se aplican correcciones sobre la rama `main`. |
+| 2.x | No. Versión histórica sin mantenimiento. |
 | 1.x | No. Versión histórica sin mantenimiento. |
 
 La versión vigente se declara en `pom.xml`; los releases publican el fat jar

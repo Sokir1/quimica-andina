@@ -12,7 +12,7 @@ Swing UI.
 
 - Repository: [Química Andina](../README.en.md) · Spanish README: [README.md](../README.md)
 - Stack: Java 21, Swing + FlatLaf, JDBC, MariaDB 11, Flyway, Maven
-- Tests: 145 JUnit 5 cases in the fast suite and 173 with `-Pintegration`
+- Tests: 147 JUnit 5 cases in the fast suite and 175 with `-Pintegration`
   (21 H2 DAO integration cases plus 7 real MariaDB 11.4 Testcontainers cases)
 
 ## 1. Problem and constraints
@@ -417,23 +417,24 @@ headless snapshots remain documentation rather than an accessibility audit.
 
 The suite is deliberately layered so the fast cycle stays database-free:
 
-| Class                     | Type                                 | What it proves                                                                 |
-| ------------------------- | ------------------------------------ | ------------------------------------------------------------------------------ |
-| `ServicioAsistenciaTest`  | Unit, Mockito                        | V1–V6, shift and holiday thresholds, boundary times, no write on rejection     |
-| `ServicioUsuariosTest`    | Unit, Mockito                        | Creation, duplicates, login by role, legacy-hash migration, logical delete     |
-| `PasswordUtilTest`        | Unit, no mocks                       | PBKDF2 format and verification, malformed hashes, SHA-256 compatibility        |
-| `PasswordSecurityTest`    | Unit, no mocks                       | Unique salts, iteration bounds, tampered/truncated hashes, legacy migration    |
-| `ArchitectureRulesTest`   | Static analysis in JUnit             | Layer direction, no `java.sql` in service, no Swing in DAO/model, no console   |
-| `SchemaMigrationsTest`    | Migration set                        | Versioned files and classpath mirror stay complete and consistent              |
-| `RegistroDaoJdbcTest`     | Integration, `@Tag("integration")`   | Real JDBC mapping against H2 in MySQL mode                                     |
-| `MariaDbAsistenciaIT`     | Integration, Testcontainers          | Real MariaDB 11.4: Flyway, demo data, services, DAOs and constraints           |
-| Headless Swing UI tests   | UI, headless                         | Real panels and tables built without a display                                 |
+| Class                           | Type                                 | What it proves                                                                 |
+| ------------------------------- | ------------------------------------ | ------------------------------------------------------------------------------ |
+| `ServicioAsistenciaTest`        | Unit, Mockito                        | V1–V6, shift and holiday thresholds, boundary times, no write on rejection     |
+| `ServicioUsuariosTest`          | Unit, Mockito                        | Creation, duplicates, login by role, legacy-hash migration, logical delete     |
+| `PasswordUtilTest`              | Unit, no mocks                       | PBKDF2 format and verification, malformed hashes, SHA-256 compatibility        |
+| `PasswordSecurityTest`          | Unit, no mocks                       | Unique salts, iteration bounds, tampered/truncated hashes, legacy migration    |
+| `ArchitectureRulesTest`         | Static analysis in JUnit             | Layer direction, no `java.sql` in service, no Swing in DAO/model, no console   |
+| `DocumentacionConsistenciaTest` | Documentation checks in JUnit        | Pom version in scripts and docs; documented MariaDB suite count                |
+| `SchemaMigrationsTest`          | Migration set                        | Versioned files and classpath mirror stay complete and consistent              |
+| `RegistroDaoJdbcTest`           | Integration, `@Tag("integration")`   | Real JDBC mapping against H2 in MySQL mode                                     |
+| `MariaDbAsistenciaIT`           | Integration, Testcontainers          | Real MariaDB 11.4: Flyway, demo data, services, DAOs and constraints           |
+| Headless Swing UI tests         | UI, headless                         | Real panels and tables built without a display                                 |
 
-`./mvnw test` runs the fast suite (145 tests). `./mvnw verify` adds JaCoCo
+`./mvnw test` runs the fast suite (147 tests). `./mvnw verify` adds JaCoCo
 (`target/site/jacoco/index.html`) and SpotBugs; SpotBugs is informative and does not
 fail the build. `./mvnw verify -Pintegration` clears the `excludedGroups=integration`
 property, adding the 21 H2 DAO cases with Surefire and the 7 `MariaDbAsistenciaIT`
-cases with Failsafe in a separate JVM, for 173 tests. The MariaDB class is annotated
+cases with Failsafe in a separate JVM, for 175 tests. The MariaDB class is annotated
 `@Testcontainers(disabledWithoutDocker = true)`, so the profile degrades to a skip on
 a machine without Docker instead of failing.
 
@@ -516,13 +517,13 @@ Ordered by risk and user impact:
 ## 10. Reproducing the evidence
 
 ```bash
-# Fast suite (145 tests: rules, passwords, architecture, migrations, headless UI)
+# Fast suite (147 tests: rules, passwords, architecture, migrations, headless UI)
 ./mvnw -B test
 
 # Full verification: tests, fat jar, JaCoCo, SpotBugs
 ./mvnw -B verify
 
-# Complete suite: 173 tests, adding 21 H2 DAOs and 7 real MariaDB 11.4 cases
+# Complete suite: 175 tests, adding 21 H2 DAOs and 7 real MariaDB 11.4 cases
 # (Docker required; without it the MariaDB cases are skipped)
 ./mvnw -B verify -Pintegration
 ```

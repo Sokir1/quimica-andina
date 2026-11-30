@@ -36,7 +36,7 @@ Hay dos contenedores desplegables: la aplicación de escritorio (Java 21, Swing,
 ```mermaid
 flowchart TB
     subgraph Puesto["PC de oficina o quiosco"]
-        APP["asistencia-2.0.0-jar-with-dependencies.jar"]
+        APP["asistencia-*-jar-with-dependencies.jar"]
     end
     subgraph Datos["Servidor o instancia local"]
         DB[("MariaDB 11<br/>sistema_asistencia")]
@@ -355,12 +355,12 @@ La salida anterior o igual a la entrada también bloquea, aunque no tenga un có
 | 13 | ~~**Estado activo no persistido al modificar**~~ **Resuelto** | `EmpleadoDaoJdbc.modificar` ya incluye `activo` en el `UPDATE` y `ServicioUsuarios` expone activar y desactivar. | Implementado; la prueba H2 verifica desactivación y reactivación. |
 | 14 | ~~**URL por defecto heredada**~~ **Resuelto** | `Conexion.URL` usa `jdbc:mariadb://localhost:3306/sistema_asistencia` por defecto. | Implementado; el esquema y el driver MariaDB quedan alineados. |
 
-**Verificación actual (Wave 2):** `.\mvnw.cmd -B clean verify` ejecuta **145 pruebas**
+**Verificación actual (Wave 2):** `.\mvnw.cmd -B clean verify` ejecuta **147 pruebas**
 del ciclo corto (unitarias, H2 y UI headless) y empaqueta el fat jar con JaCoCo y
 SpotBugs. `.\mvnw.cmd -B verify -Pintegration` suma **21 pruebas de DAO contra H2**
 y **7 pruebas de `MariaDbAsistenciaIT`** con Testcontainers contra MariaDB 11.4 real
-(en un fork de Failsafe), para un total de **173 pruebas**. Sin Docker, la suite
-MariaDB se omite y el perfil ejecuta 166.
+(en un fork de Failsafe), para un total de **175 pruebas**. Sin Docker, la suite
+MariaDB se omite y el perfil ejecuta 168.
 
 **Corto plazo:** semántica de inasistencias y porcentaje, auditoría de correcciones de marcas y cambios de catálogos.
 

@@ -41,7 +41,7 @@ $env:DB_PASSWORD = 'una-clave-local'
 | Ciclo corto, solo pruebas | `.\mvnw.cmd test` |
 | Incluir pruebas de integración | `.\mvnw.cmd verify -Pintegration` |
 | Generar el fat jar | `.\mvnw.cmd clean package` |
-| Ejecutar la aplicación | `java -jar target\asistencia-2.0.0-jar-with-dependencies.jar` |
+| Ejecutar la aplicación | `.\scripts\run.ps1` |
 
 El jar incluye las dependencias de ejecución. Si el comando de ejecución falla por `DB_PASSWORD`, revisá que la variable esté definida en esa terminal.
 

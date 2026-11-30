@@ -154,10 +154,10 @@ $env:DB_PASSWORD = 'una-clave-local'
 
 ```powershell
 .\mvnw.cmd clean package
-java -jar target\asistencia-2.0.0-jar-with-dependencies.jar
+java -jar target\asistencia-3.0.0-jar-with-dependencies.jar
 ```
 
-El fat jar incluye el driver de MariaDB y las dependencias de ejecución; no hay que copiar librerías a mano.
+El fat jar incluye el driver de MariaDB y las dependencias de ejecución; no hay que copiar librerías a mano. Si no querés escribir la versión, `.\scripts\run.ps1` resuelve el jar más reciente de `target` (`asistencia-*-jar-with-dependencies.jar`) antes de arrancar.
 
 ### Cuentas de demostración
 
@@ -173,7 +173,7 @@ Son credenciales ficticias para la base demo. No deben reutilizarse en una insta
 El ciclo corto no necesita MariaDB: los servicios se prueban con dobles de los DAO, los reportes y las migraciones usan H2 en memoria y las contraseñas se prueban sin infraestructura. Los paneles Swing se prueban en modo headless (`-Djava.awt.headless=true`), sin abrir ventanas reales.
 
 ```powershell
-# Ciclo corto: 145 pruebas unitarias, H2 y de componentes headless
+# Ciclo corto: 147 pruebas unitarias, H2 y de componentes headless
 .\mvnw.cmd test
 
 # Verificación completa: pruebas, empaquetado, cobertura y análisis estático
@@ -188,7 +188,7 @@ Las pruebas de integración están etiquetadas con `integration` y se excluyen p
 .\mvnw.cmd verify -Pintegration
 ```
 
-El perfil `integration` quita esa exclusión y suma las 21 pruebas de DAO contra H2 en modo MySQL y las 7 de `MariaDbAsistenciaIT` contra **MariaDB 11.4** real con Testcontainers, para un total de **173 pruebas**. La suite MariaDB corre en una JVM aparte con Failsafe: aplica Flyway V1..V6 y valida los DAO JDBC, la migración de contraseñas a PBKDF2 y las restricciones reales. Sin Docker se omite (`@Testcontainers(disabledWithoutDocker = true)`) y el perfil sigue pasando con las 166 restantes.
+El perfil `integration` quita esa exclusión y suma las 21 pruebas de DAO contra H2 en modo MySQL y las 7 de `MariaDbAsistenciaIT` contra **MariaDB 11.4** real con Testcontainers, para un total de **175 pruebas**. La suite MariaDB corre en una JVM aparte con Failsafe: aplica Flyway V1..V6 y valida los DAO JDBC, la migración de contraseñas a PBKDF2 y las restricciones reales. Sin Docker se omite (`@Testcontainers(disabledWithoutDocker = true)`) y el perfil sigue pasando con las 168 restantes.
 
 ```powershell
 .\mvnw.cmd verify -Pintegration
