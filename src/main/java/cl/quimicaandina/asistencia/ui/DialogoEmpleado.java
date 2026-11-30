@@ -76,7 +76,8 @@ final class DialogoEmpleado extends JDialog {
     private final JComboBox<Area> comboArea = Estilo.combo();
     private final JComboBox<Turno> comboTurno = Estilo.combo();
     private final JComboBox<String> comboRol = Estilo.combo();
-    private final JCheckBox chequeoActivo = new JCheckBox(Textos.t("campo.activo"));
+    private final SeccionActivo seccionActivo = new SeccionActivo();
+    private final JCheckBox chequeoActivo = seccionActivo.chequeo();
     private final PanelMensaje banner = new PanelMensaje(420);
     private final JButton botonGuardar = Estilo.botonPrimario(Textos.t("comun.guardar"));
     private final JButton botonCancelar = Estilo.botonSecundario(Textos.t("comun.cancelar"));
@@ -188,12 +189,9 @@ final class DialogoEmpleado extends JDialog {
         fila = agregarCampo(formulario, g, fila, Textos.t("campo.turno"), comboTurno, null);
         fila = agregarCampo(formulario, g, fila, Textos.t("campo.rol"), comboRol, null);
 
-        chequeoActivo.setOpaque(false);
-        chequeoActivo.setFont(Estilo.cuerpo());
-        chequeoActivo.setForeground(Estilo.texto());
         g.gridy = fila;
         g.insets = new Insets(2, 0, 6, 0);
-        formulario.add(chequeoActivo, g);
+        formulario.add(seccionActivo, g);
 
         JPanel contenedor = new JPanel(new BorderLayout());
         contenedor.setOpaque(false);
@@ -265,6 +263,7 @@ final class DialogoEmpleado extends JDialog {
     private void cargarDatos(Empleado original) {
         if (original == null) {
             chequeoActivo.setSelected(true);
+            seccionActivo.configurar(true);
             comboRol.setSelectedItem("EMPLEADO");
             if (comboArea.getItemCount() > 0) {
                 comboArea.setSelectedIndex(0);
@@ -286,6 +285,7 @@ final class DialogoEmpleado extends JDialog {
         seleccionarTurno(original.getIdTurno());
         comboRol.setSelectedItem(original.getRol() == null ? "EMPLEADO" : original.getRol());
         chequeoActivo.setSelected(original.isActivo());
+        seccionActivo.configurar(false);
         campoClave.setText("");
     }
 
@@ -521,5 +521,49 @@ final class DialogoEmpleado extends JDialog {
 
     private static String valor(String texto) {
         return texto == null ? "" : texto;
+    }
+
+    /**
+     * Sección "Activo" del formulario: la casilla y su nota de contexto.
+     *
+     * <p>Se agrupa en un panel propio para poder probarla sin abrir el
+     * diálogo: la suite corre con {@code -Djava.awt.headless=true} y un
+     * {@link JDialog} no se puede instanciar sin pantalla.</p>
+     */
+    static final class SeccionActivo extends JPanel {
+
+        private static final long serialVersionUID = 1L;
+
+        private final JCheckBox chequeo = new JCheckBox(Textos.t("campo.activo"));
+        private final JLabel nota = Estilo.caption(Textos.t("dialogo.empleado.activo.nota"));
+
+        SeccionActivo() {
+            super(new BorderLayout(0, 2));
+            setOpaque(false);
+            chequeo.setOpaque(false);
+            chequeo.setFont(Estilo.cuerpo());
+            chequeo.setForeground(Estilo.texto());
+            nota.setVisible(false);
+            add(chequeo, BorderLayout.NORTH);
+            add(nota, BorderLayout.SOUTH);
+        }
+
+        JCheckBox chequeo() {
+            return chequeo;
+        }
+
+        JLabel nota() {
+            return nota;
+        }
+
+        /**
+         * En creación la casilla queda bloqueada con la nota visible; en
+         * edición vuelve a ser editable y la nota se oculta. No toca la
+         * selección: el alta la marca y la edición respeta el valor guardado.
+         */
+        void configurar(boolean creacion) {
+            chequeo.setEnabled(!creacion);
+            nota.setVisible(creacion);
+        }
     }
 }
