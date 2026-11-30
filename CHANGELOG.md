@@ -7,6 +7,14 @@ y el versionado sigue [Semantic Versioning](https://semver.org/lang/es/).
 
 ## [Unreleased]
 
+### Cambiado
+
+- Reportes: el período arranca en los últimos 30 días, acepta un solo extremo
+  (el lado abierto se limita a 366 días) y una ventana mayor muestra un mensaje
+  de negocio en lugar de consultar de más. Registros conserva el historial
+  completo. El combo, las fechas y los botones quedan bloqueados durante la
+  carga, así que la tabla exportada siempre es la vigente.
+
 ## [3.0.0] - 2026-11-29
 
 ### Agregado

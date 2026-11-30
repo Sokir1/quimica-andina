@@ -8,6 +8,7 @@ import cl.quimicaandina.asistencia.modelo.ResultadoTabla;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.LocalTime;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -18,7 +19,16 @@ import java.util.Objects;
  * <p>La vista Swing ya no arma SQL: este servicio concentra las consultas, los
  * parámetros con {@code PreparedStatement} y la traducción de filas JDBC a
  * registros tipados. Las fechas {@code desde}/{@code hasta} son opcionales; si
- * se omiten, el reporte cubre toda la historia disponible.</p>
+ * se omiten las dos, el reporte cubre toda la historia disponible.</p>
+ *
+ * <p>Los reportes de negocio ({@code atrasos}, {@code salidasAnticipadas},
+ * {@code inasistencias} y {@code resumen}) aceptan ventanas de hasta 366 días.
+ * Con ambos extremos se valida el tope; con un solo extremo, el lado abierto
+ * se acota: un {@code desde} no puede ser más viejo que 366 días y un
+ * {@code hasta} sin {@code desde} cubre los 366 días anteriores. El tope vive
+ * en {@link #validarVentanaReporte} y no en {@link #validarRango}, porque
+ * {@code registros} comparte ese último método y debe poder consultar varios
+ * años de historial.</p>
  *
  * <p>La consulta de resumen corrige la semántica del {@code LEFT JOIN}: una
  * salida sin marcar solo se cuenta cuando existe un registro de entrada para
@@ -30,6 +40,13 @@ import java.util.Objects;
  * denominador y las filas salen del mismo snapshot.</p>
  */
 public final class ServicioReportes {
+
+    /** Días máximos de la ventana de los reportes de negocio. */
+    public static final int DIAS_MAXIMOS_REPORTE = 366;
+
+    /** Mensaje de negocio cuando la ventana pedida excede el tope. */
+    public static final String MENSAJE_PERIODO_EXCEDIDO =
+            "El período máximo es de 366 días.";
 
     private static final String ORDEN_ATRASOS = " ORDER BY fecha DESC, empleado";
     private static final String ORDEN_SALIDAS = " ORDER BY fecha DESC, empleado";
@@ -126,18 +143,24 @@ public final class ServicioReportes {
     /** Atrasos del período; ordenados del más reciente al más antiguo. */
     public ReporteTabla<Atraso> atrasos(LocalDate desde, LocalDate hasta) {
         validarRango(desde, hasta);
-        List<Object> parametros = parametrosFecha(desde, hasta);
+        Ventana ventana = validarVentanaReporte(desde, hasta);
+        List<Object> parametros = parametrosFecha(ventana.desde(), ventana.hasta());
         ResultadoTabla resultado = registroDao.consultaTabla(
-                SQL_ATRASOS + filtroFecha("fecha", desde, hasta) + ORDEN_ATRASOS, parametros);
+                SQL_ATRASOS + filtroFecha("fecha", ventana.desde(), ventana.hasta())
+                        + ORDEN_ATRASOS,
+                parametros);
         return new ReporteTabla<>(Atraso.columnas(), mapearAtrasos(resultado));
     }
 
     /** Salidas anticipadas del período; ordenadas del más reciente al más antiguo. */
     public ReporteTabla<SalidaAnticipada> salidasAnticipadas(LocalDate desde, LocalDate hasta) {
         validarRango(desde, hasta);
-        List<Object> parametros = parametrosFecha(desde, hasta);
+        Ventana ventana = validarVentanaReporte(desde, hasta);
+        List<Object> parametros = parametrosFecha(ventana.desde(), ventana.hasta());
         ResultadoTabla resultado = registroDao.consultaTabla(
-                SQL_SALIDAS + filtroFecha("fecha", desde, hasta) + ORDEN_SALIDAS, parametros);
+                SQL_SALIDAS + filtroFecha("fecha", ventana.desde(), ventana.hasta())
+                        + ORDEN_SALIDAS,
+                parametros);
         return new ReporteTabla<>(SalidaAnticipada.columnas(), mapearSalidas(resultado));
     }
 
@@ -156,9 +179,11 @@ public final class ServicioReportes {
      */
     public ReporteTabla<Inasistencia> inasistencias(LocalDate desde, LocalDate hasta) {
         validarRango(desde, hasta);
-        List<Object> parametros = parametrosFecha(desde, hasta);
+        Ventana ventana = validarVentanaReporte(desde, hasta);
+        List<Object> parametros = parametrosFecha(ventana.desde(), ventana.hasta());
         ResultadoTabla resultado = registroDao.consultaTabla(
-                SQL_INASISTENCIAS + filtroFecha("d.fecha", desde, hasta) + ORDEN_INASISTENCIAS,
+                SQL_INASISTENCIAS + filtroFecha("d.fecha", ventana.desde(), ventana.hasta())
+                        + ORDEN_INASISTENCIAS,
                 parametros);
         List<Inasistencia> filas = new ArrayList<>();
         for (Inasistencia fila : mapearInasistencias(resultado)) {
@@ -188,13 +213,15 @@ public final class ServicioReportes {
      */
     public ReporteTabla<ResumenEmpleado> resumen(LocalDate desde, LocalDate hasta) {
         validarRango(desde, hasta);
+        Ventana ventana = validarVentanaReporte(desde, hasta);
         return transaccion.ejecutarLectura(() -> {
-            int diasConRegistro = contarDiasConRegistro(desde, hasta);
+            int diasConRegistro = contarDiasConRegistro(ventana.desde(), ventana.hasta());
             List<Object> parametros = new ArrayList<>();
             parametros.add(diasConRegistro);
-            parametros.addAll(parametrosFecha(desde, hasta));
+            parametros.addAll(parametrosFecha(ventana.desde(), ventana.hasta()));
             ResultadoTabla resultado = registroDao.consultaTabla(
-                    SQL_RESUMEN + filtroFecha("r.fecha", desde, hasta) + SQL_RESUMEN_CIERRE,
+                    SQL_RESUMEN + filtroFecha("r.fecha", ventana.desde(), ventana.hasta())
+                            + SQL_RESUMEN_CIERRE,
                     parametros);
             return new ReporteTabla<>(ResumenEmpleado.columnas(), mapearResumen(resultado));
         });
@@ -312,6 +339,41 @@ public final class ServicioReportes {
             throw new ExcepcionNegocio(
                     "La fecha desde no puede ser posterior a la fecha hasta.");
         }
+    }
+
+    /**
+     * Valida el tope de 366 días de los reportes de negocio y devuelve la
+     * ventana efectiva que debe consultarse.
+     *
+     * <p>Con ambos extremos se exige una diferencia de hasta 366 días. Con un
+     * solo extremo se acota el lado abierto: un {@code desde} suelto no puede
+     * ser más viejo que 366 días (se rechaza con el mensaje de negocio) y un
+     * {@code hasta} suelto se consulta junto con los 366 días anteriores. Sin
+     * fechas se mantiene la consulta completa, como en {@code registros}.</p>
+     */
+    private static Ventana validarVentanaReporte(LocalDate desde, LocalDate hasta) {
+        if (desde != null && hasta != null) {
+            exigirVentanaDeReporte(desde, hasta);
+            return new Ventana(desde, hasta);
+        }
+        if (desde != null) {
+            exigirVentanaDeReporte(desde, LocalDate.now());
+            return new Ventana(desde, null);
+        }
+        if (hasta != null) {
+            return new Ventana(hasta.minusDays(DIAS_MAXIMOS_REPORTE), hasta);
+        }
+        return new Ventana(null, null);
+    }
+
+    private static void exigirVentanaDeReporte(LocalDate desde, LocalDate hasta) {
+        if (ChronoUnit.DAYS.between(desde, hasta) > DIAS_MAXIMOS_REPORTE) {
+            throw new ExcepcionNegocio(MENSAJE_PERIODO_EXCEDIDO);
+        }
+    }
+
+    /** Ventana efectiva de un reporte; un extremo {@code null} queda abierto. */
+    private record Ventana(LocalDate desde, LocalDate hasta) {
     }
 
     private static String filtroFecha(String columna, LocalDate desde, LocalDate hasta) {

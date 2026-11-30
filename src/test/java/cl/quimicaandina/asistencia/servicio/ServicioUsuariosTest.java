@@ -301,6 +301,7 @@ class ServicioUsuariosTest {
     @DisplayName("Modificación: sin clave nueva no se toca el hash guardado y se audita")
     void modificacion_sin_clave_no_actualiza_el_hash() {
         Empleado existente = empleadoValido();
+        when(empleadoDao.listarTodos()).thenReturn(List.of(existente));
 
         servicio.modificarEmpleado(existente, "   ", "admin@empresa.cl");
 
@@ -313,6 +314,7 @@ class ServicioUsuariosTest {
     @DisplayName("Modificación: con clave nueva se guarda un hash PBKDF2")
     void modificacion_con_clave_nueva_actualiza_el_hash() {
         Empleado existente = empleadoValido();
+        when(empleadoDao.listarTodos()).thenReturn(List.of(existente));
 
         servicio.modificarEmpleado(existente, "nueva-clave");
 
@@ -346,6 +348,22 @@ class ServicioUsuariosTest {
     }
 
     @Test
+    @DisplayName("Modificación: un id que no existe se rechaza sin escribir ni auditar")
+    void modificacion_con_id_inexistente_falla() {
+        Empleado fantasma = empleadoValido();
+        fantasma.setIdEmpleado(99);
+        when(empleadoDao.listarTodos()).thenReturn(List.of(empleadoValido()));
+
+        assertThatThrownBy(() -> servicio.modificarEmpleado(fantasma, "   ", "admin@empresa.cl"))
+                .isInstanceOf(ExcepcionNegocio.class)
+                .hasMessage("El trabajador indicado no existe.");
+
+        verify(empleadoDao, never()).modificar(any());
+        verify(empleadoDao, never()).actualizarClave(anyInt(), anyString());
+        verifyNoInteractions(auditoria);
+    }
+
+    @Test
     @DisplayName("Eliminación: el borrado es lógico, no físico, y se audita con su actor")
     void eliminacion_cambia_activo_sin_borrar_la_fila() {
         Empleado existente = empleadoValido();
@@ -361,12 +379,42 @@ class ServicioUsuariosTest {
     }
 
     @Test
+    @DisplayName("Eliminación: un id que no existe se rechaza sin desactivar ni auditar")
+    void eliminacion_con_id_inexistente_falla() {
+        when(empleadoDao.listarTodos()).thenReturn(List.of(empleadoValido()));
+
+        assertThatThrownBy(() -> servicio.eliminarEmpleado(99, "admin@empresa.cl"))
+                .isInstanceOf(ExcepcionNegocio.class)
+                .hasMessage("El trabajador indicado no existe.");
+
+        verify(empleadoDao, never()).cambiarActivo(anyInt(), anyBoolean());
+        verifyNoInteractions(auditoria);
+    }
+
+    @Test
+    @DisplayName("Reactivación: un id que no existe se rechaza sin activar ni auditar")
+    void activacion_con_id_inexistente_falla() {
+        when(empleadoDao.listarTodos()).thenReturn(List.of(empleadoValido()));
+
+        assertThatThrownBy(() -> servicio.activarEmpleado(99, "admin@empresa.cl"))
+                .isInstanceOf(ExcepcionNegocio.class)
+                .hasMessage("El trabajador indicado no existe.");
+
+        verify(empleadoDao, never()).cambiarActivo(anyInt(), anyBoolean());
+        verifyNoInteractions(auditoria);
+    }
+
+    @Test
     @DisplayName("Reactivacion: activarEmpleado cambia activo a verdadero y audita")
     void activacion_cambia_activo_a_verdadero() {
+        Empleado existente = empleadoValido();
+        when(empleadoDao.listarTodos()).thenReturn(List.of(existente));
+
         servicio.activarEmpleado(10);
 
         verify(empleadoDao).cambiarActivo(10, true);
-        verify(auditoria).empleadoReactivado("sistema", 10, null);
+        verify(empleadoDao).listarTodos();
+        verify(auditoria).empleadoReactivado("sistema", 10, "ana@empresa.cl");
         verifyNoMoreInteractions(empleadoDao);
     }
 
@@ -497,10 +545,13 @@ class ServicioUsuariosTest {
     @Test
     @DisplayName("Reactivación: activarEmpleado registra el evento con su actor")
     void reactivacion_registra_evento() {
+        Empleado existente = empleadoValido();
+        when(empleadoDao.listarTodos()).thenReturn(List.of(existente));
+
         servicio.activarEmpleado(10, "admin@empresa.cl");
 
         verify(empleadoDao).cambiarActivo(10, true);
-        verify(auditoria).empleadoReactivado("admin@empresa.cl", 10, null);
+        verify(auditoria).empleadoReactivado("admin@empresa.cl", 10, "ana@empresa.cl");
     }
 
     @Test
