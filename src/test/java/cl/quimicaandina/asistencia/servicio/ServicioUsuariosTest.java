@@ -3,6 +3,7 @@ package cl.quimicaandina.asistencia.servicio;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -25,6 +26,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -37,7 +39,8 @@ import org.mockito.ArgumentCaptor;
  *
  * <p>Las dependencias se inyectan por constructor y el {@link Clock} es fijo,
  * de modo que el bloqueo de quince minutos se prueba sin esperar y sin tocar
- * la base.</p>
+ * la base. También se cubren las guardas de administración (último
+ * administrador activo y autodesactivación/autodegradación).</p>
  */
 @DisplayName("ServicioUsuarios: alta, login, bloqueo, política y auditoría")
 class ServicioUsuariosTest {
@@ -345,29 +348,188 @@ class ServicioUsuariosTest {
     @Test
     @DisplayName("Eliminación: el borrado es lógico, no físico, y se audita con su actor")
     void eliminacion_cambia_activo_sin_borrar_la_fila() {
+        Empleado existente = empleadoValido();
+        when(empleadoDao.listarTodos()).thenReturn(List.of(existente));
+
         servicio.eliminarEmpleado(10, "admin@empresa.cl");
 
         verify(empleadoDao).cambiarActivo(10, false);
         verify(empleadoDao, never()).cambiarActivo(10, true);
-        verify(auditoria).empleadoDesactivado("admin@empresa.cl", 10, null);
+        verify(auditoria).empleadoDesactivado("admin@empresa.cl", 10, "ana@empresa.cl");
+        verify(empleadoDao).listarTodos();
         verifyNoMoreInteractions(empleadoDao);
     }
 
     @Test
-    @DisplayName("Reactivacion: activarEmpleado cambia activo a verdadero")
+    @DisplayName("Reactivacion: activarEmpleado cambia activo a verdadero y audita")
     void activacion_cambia_activo_a_verdadero() {
         servicio.activarEmpleado(10);
 
         verify(empleadoDao).cambiarActivo(10, true);
+        verify(auditoria).empleadoReactivado("sistema", 10, null);
         verifyNoMoreInteractions(empleadoDao);
     }
 
     @Test
     @DisplayName("Auditoría: el actor vacío se reemplaza por sistema")
     void auditoria_usa_sistema_cuando_no_hay_actor() {
+        Empleado existente = empleadoValido();
+        when(empleadoDao.listarTodos()).thenReturn(List.of(existente));
+
         servicio.eliminarEmpleado(10, "   ");
 
-        verify(auditoria).empleadoDesactivado("sistema", 10, null);
+        verify(auditoria).empleadoDesactivado("sistema", 10, "ana@empresa.cl");
+    }
+
+    // ------------------------------------------------------------------
+    // Guardas de administracion (oportunidad 5)
+    // ------------------------------------------------------------------
+
+    @Test
+    @DisplayName("Guarda: no se puede desactivar al último administrador activo")
+    void no_permite_desactivar_al_ultimo_administrador() {
+        Empleado unicoAdmin = administrador(10, "admin@empresa.cl");
+        Empleado adminInactivo = administrador(11, "otro@empresa.cl");
+        adminInactivo.setActivo(false);
+        when(empleadoDao.listarTodos()).thenReturn(List.of(unicoAdmin, adminInactivo));
+
+        assertThatThrownBy(() -> servicio.eliminarEmpleado(10, "admin2@empresa.cl"))
+                .isInstanceOf(ExcepcionNegocio.class)
+                .hasMessage(ServicioUsuarios.MENSAJE_ULTIMO_ADMINISTRADOR);
+
+        verify(empleadoDao, never()).cambiarActivo(anyInt(), anyBoolean());
+        verifyNoInteractions(auditoria);
+    }
+
+    @Test
+    @DisplayName("Guarda: no se puede degradar al último administrador activo")
+    void no_permite_degradar_al_ultimo_administrador() {
+        Empleado unicoAdmin = administrador(10, "admin@empresa.cl");
+        when(empleadoDao.listarTodos()).thenReturn(List.of(unicoAdmin));
+        Empleado editado = copia(unicoAdmin);
+        editado.setRol("EMPLEADO");
+
+        assertThatThrownBy(() -> servicio.modificarEmpleado(editado, "   ", "admin2@empresa.cl"))
+                .isInstanceOf(ExcepcionNegocio.class)
+                .hasMessage(ServicioUsuarios.MENSAJE_ULTIMO_ADMINISTRADOR);
+
+        verify(empleadoDao, never()).modificar(any());
+        verifyNoInteractions(auditoria);
+    }
+
+    @Test
+    @DisplayName("Guarda: un administrador no puede quitarse su propio rol")
+    void no_permite_quitarse_el_rol() {
+        Empleado actual = administrador(10, "admin@empresa.cl");
+        when(empleadoDao.listarTodos()).thenReturn(List.of(actual));
+        Empleado editado = copia(actual);
+        editado.setRol("EMPLEADO");
+
+        assertThatThrownBy(() -> servicio.modificarEmpleado(editado, "   ", "admin@empresa.cl"))
+                .isInstanceOf(ExcepcionNegocio.class)
+                .hasMessage(ServicioUsuarios.MENSAJE_AUTO_DEGRADACION);
+
+        verify(empleadoDao, never()).modificar(any());
+        verifyNoInteractions(auditoria);
+    }
+
+    @Test
+    @DisplayName("Guarda: un administrador no puede desactivar su propia cuenta")
+    void no_permite_desactivarse_a_si_mismo() {
+        Empleado actual = administrador(10, "admin@empresa.cl");
+        when(empleadoDao.listarTodos()).thenReturn(List.of(actual));
+        Empleado editado = copia(actual);
+        editado.setActivo(false);
+
+        assertThatThrownBy(() -> servicio.modificarEmpleado(editado, "   ", "admin@empresa.cl"))
+                .isInstanceOf(ExcepcionNegocio.class)
+                .hasMessage(ServicioUsuarios.MENSAJE_AUTO_DESACTIVACION);
+
+        verify(empleadoDao, never()).modificar(any());
+        verifyNoInteractions(auditoria);
+    }
+
+    @Test
+    @DisplayName("Guarda: tampoco se puede eliminar la propia cuenta")
+    void no_permite_eliminar_la_propia_cuenta() {
+        Empleado actual = administrador(10, "admin@empresa.cl");
+        when(empleadoDao.listarTodos()).thenReturn(List.of(actual));
+
+        assertThatThrownBy(() -> servicio.eliminarEmpleado(10, "admin@empresa.cl"))
+                .isInstanceOf(ExcepcionNegocio.class)
+                .hasMessage(ServicioUsuarios.MENSAJE_AUTO_DESACTIVACION);
+
+        verify(empleadoDao, never()).cambiarActivo(anyInt(), anyBoolean());
+        verifyNoInteractions(auditoria);
+    }
+
+    @Test
+    @DisplayName("Guarda: se puede desactivar un administrador si queda otro activo")
+    void permite_desactivar_administrador_si_queda_otro_activo() {
+        Empleado objetivo = administrador(10, "admin1@empresa.cl");
+        Empleado otro = administrador(11, "admin2@empresa.cl");
+        when(empleadoDao.listarTodos()).thenReturn(List.of(objetivo, otro));
+
+        servicio.eliminarEmpleado(10, "admin2@empresa.cl");
+
+        verify(empleadoDao).cambiarActivo(10, false);
+        verify(auditoria).empleadoDesactivado("admin2@empresa.cl", 10, "admin1@empresa.cl");
+    }
+
+    @Test
+    @DisplayName("Guarda: editar los datos propios sin degradarse sigue permitido")
+    void permite_editar_el_perfil_sin_cambiar_rol_ni_estado() {
+        Empleado actual = administrador(10, "admin@empresa.cl");
+        when(empleadoDao.listarTodos()).thenReturn(List.of(actual));
+        Empleado editado = copia(actual);
+        editado.setCargo("Jefa de RR. HH.");
+
+        servicio.modificarEmpleado(editado, "   ", "admin@empresa.cl");
+
+        verify(empleadoDao).modificar(editado);
+        verify(auditoria).empleadoModificado("admin@empresa.cl", editado);
+    }
+
+    // ------------------------------------------------------------------
+    // Auditoria de reactivacion y desactivacion desde el formulario
+    // ------------------------------------------------------------------
+
+    @Test
+    @DisplayName("Reactivación: activarEmpleado registra el evento con su actor")
+    void reactivacion_registra_evento() {
+        servicio.activarEmpleado(10, "admin@empresa.cl");
+
+        verify(empleadoDao).cambiarActivo(10, true);
+        verify(auditoria).empleadoReactivado("admin@empresa.cl", 10, null);
+    }
+
+    @Test
+    @DisplayName("Desactivación desde el formulario: registra EMPLEADO_DESACTIVADO")
+    void desactivacion_registra_evento() {
+        Empleado actual = empleadoValido();
+        when(empleadoDao.listarTodos()).thenReturn(List.of(actual));
+        Empleado editado = empleadoValido();
+        editado.setActivo(false);
+
+        servicio.modificarEmpleado(editado, "   ", "admin@empresa.cl");
+
+        verify(auditoria).empleadoModificado("admin@empresa.cl", editado);
+        verify(auditoria).empleadoDesactivado("admin@empresa.cl", 10, "ana@empresa.cl");
+    }
+
+    @Test
+    @DisplayName("Reactivación desde el formulario: registra EMPLEADO_REACTIVADO")
+    void reactivacion_desde_el_formulario_registra_evento() {
+        Empleado actual = empleadoValido();
+        actual.setActivo(false);
+        when(empleadoDao.listarTodos()).thenReturn(List.of(actual));
+        Empleado editado = empleadoValido();
+        editado.setActivo(true);
+
+        servicio.modificarEmpleado(editado, "   ", "admin@empresa.cl");
+
+        verify(auditoria).empleadoModificado("admin@empresa.cl", editado);
+        verify(auditoria).empleadoReactivado("admin@empresa.cl", 10, "ana@empresa.cl");
     }
 
     /** Empleado valido para alta o modificacion (id 10, datos completos). */
@@ -383,6 +545,35 @@ class ServicioUsuariosTest {
         empleado.setRol("EMPLEADO");
         empleado.setActivo(true);
         return empleado;
+    }
+
+    /** Administrador activo con id y correo explicitos para las guardas. */
+    private static Empleado administrador(int id, String correo) {
+        Empleado empleado = empleadoValido();
+        empleado.setIdEmpleado(id);
+        empleado.setCorreo(correo);
+        empleado.setRun("RUN-" + id);
+        empleado.setRol(ServicioUsuarios.ROL_ADMINISTRADOR);
+        return empleado;
+    }
+
+    /** Copia independiente para simular el formulario de edicion. */
+    private static Empleado copia(Empleado origen) {
+        Empleado copia = new Empleado();
+        copia.setIdEmpleado(origen.getIdEmpleado());
+        copia.setRun(origen.getRun());
+        copia.setNombres(origen.getNombres());
+        copia.setApellidos(origen.getApellidos());
+        copia.setCorreo(origen.getCorreo());
+        copia.setClave(origen.getClave());
+        copia.setTelefono(origen.getTelefono());
+        copia.setCargo(origen.getCargo());
+        copia.setFechaContratacion(origen.getFechaContratacion());
+        copia.setIdTurno(origen.getIdTurno());
+        copia.setIdArea(origen.getIdArea());
+        copia.setRol(origen.getRol());
+        copia.setActivo(origen.isActivo());
+        return copia;
     }
 
     /** Reloj de prueba que permite avanzar el tiempo sin dormir. */

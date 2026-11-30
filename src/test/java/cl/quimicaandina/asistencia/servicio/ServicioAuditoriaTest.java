@@ -86,6 +86,16 @@ class ServicioAuditoriaTest {
     }
 
     @Test
+    @DisplayName("Una reactivación registra el id y el correo del trabajador")
+    void reactivacion_registra_id_y_correo() {
+        servicio.empleadoReactivado("admin@empresa.cl", 7, "persona@empresa.cl");
+
+        EventoAuditoria evento = capturarEvento();
+        assertThat(evento.accion()).isEqualTo(ServicioAuditoria.ACCION_EMPLEADO_REACTIVADO);
+        assertThat(evento.detalle()).isEqualTo("id=7; correo=persona@empresa.cl");
+    }
+
+    @Test
     @DisplayName("El actor vacío se reemplaza por sistema y los textos se recortan")
     void recorta_actor_accion_y_detalle() {
         servicio.registrar("   ", "A".repeat(80), "D".repeat(600));
