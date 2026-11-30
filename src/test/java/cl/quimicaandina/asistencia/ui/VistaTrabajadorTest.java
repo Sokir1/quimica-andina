@@ -1,13 +1,11 @@
 package cl.quimicaandina.asistencia.ui;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import cl.quimicaandina.asistencia.dao.RegistroDao;
 import cl.quimicaandina.asistencia.modelo.RegistroAsistencia;
 import cl.quimicaandina.asistencia.servicio.ExcepcionNegocio;
 import cl.quimicaandina.asistencia.servicio.ServicioAsistencia;
@@ -57,20 +55,19 @@ class VistaTrabajadorTest {
     }
 
     @Test
-    @DisplayName("La carga inicial del estado consulta el DAO fuera del EDT")
+    @DisplayName("La carga inicial del estado consulta el servicio fuera del EDT")
     void carga_inicial_del_estado_corre_fuera_del_edt() throws Exception {
-        RegistroDao dao = mock(RegistroDao.class);
         ServicioAsistencia servicio = mock(ServicioAsistencia.class);
         AtomicReference<Thread> hiloConsulta = new AtomicReference<>();
         CountDownLatch consulta = new CountDownLatch(1);
         RegistroAsistencia registro = registroDeEjemplo();
-        when(dao.buscarPorEmpleadoYFecha(anyInt(), any(LocalDate.class))).thenAnswer(invocacion -> {
+        when(servicio.estadoDelDia(anyInt())).thenAnswer(invocacion -> {
             hiloConsulta.set(Thread.currentThread());
             consulta.countDown();
             return registro;
         });
 
-        vista = crearVista(servicio, dao);
+        vista = crearVista(servicio);
 
         assertThat(consulta.await(5, TimeUnit.SECONDS)).isTrue();
         UiTestSupport.esperarHasta("hora de entrada visible",
@@ -88,9 +85,7 @@ class VistaTrabajadorTest {
     @Test
     @DisplayName("Marcar entrada deshabilita botones, corre fuera del EDT y confirma")
     void marcar_entrada_confirma_y_deshabilita_botones() throws Exception {
-        RegistroDao dao = mock(RegistroDao.class);
         ServicioAsistencia servicio = mock(ServicioAsistencia.class);
-        when(dao.buscarPorEmpleadoYFecha(anyInt(), any(LocalDate.class))).thenReturn(null);
         AtomicReference<Thread> hiloMarcacion = new AtomicReference<>();
         CountDownLatch marcacionIniciada = new CountDownLatch(1);
         CountDownLatch liberarMarcacion = new CountDownLatch(1);
@@ -103,7 +98,7 @@ class VistaTrabajadorTest {
             return "Entrada registrada el 2026-11-30 a las 08:54:12. Estado de entrada: PUNTUAL.";
         });
 
-        vista = crearVista(servicio, dao);
+        vista = crearVista(servicio);
 
         UiTestSupport.enEdt(() -> {
             vista.getBotonEntrada().doClick();
@@ -129,13 +124,11 @@ class VistaTrabajadorTest {
     @Test
     @DisplayName("Una marcacion rechazada muestra el error de negocio y restaura los botones")
     void marcacion_rechazada_muestra_error_y_restaura_botones() throws Exception {
-        RegistroDao dao = mock(RegistroDao.class);
         ServicioAsistencia servicio = mock(ServicioAsistencia.class);
-        when(dao.buscarPorEmpleadoYFecha(anyInt(), any(LocalDate.class))).thenReturn(null);
         when(servicio.marcarEntrada(1)).thenThrow(new ExcepcionNegocio(
                 "V4: No se puede marcar la entrada un fin de semana. La jornada es de lunes a viernes."));
 
-        vista = crearVista(servicio, dao);
+        vista = crearVista(servicio);
 
         UiTestSupport.enEdt(() -> vista.getBotonEntrada().doClick());
 
@@ -149,11 +142,11 @@ class VistaTrabajadorTest {
         assertThat(vista.getBotonSalida().isEnabled()).isTrue();
     }
 
-    private VistaTrabajador crearVista(ServicioAsistencia servicio, RegistroDao dao) throws Exception {
+    private VistaTrabajador crearVista(ServicioAsistencia servicio) throws Exception {
         return UiTestSupport.obtenerEnEdt(() -> new VistaTrabajador(DatosDemo.empleado(),
                 () -> {
                 }, () -> {
-                }, false, servicio, dao));
+                }, false, servicio));
     }
 
     private static RegistroAsistencia registroDeEjemplo() {

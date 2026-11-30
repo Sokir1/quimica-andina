@@ -59,6 +59,21 @@ public final class ServicioAsistencia {
         this.feriadoDao = feriadoDao;
     }
 
+    /**
+     * Estado de asistencia del dia actual para un empleado, o {@code null} si
+     * todavia no tiene un registro. Es la consulta de solo lectura que usa el
+     * portal del trabajador; no interviene en las reglas V1 a V6.
+     */
+    public RegistroAsistencia estadoDelDia(int idEmpleado) {
+        return estadoDelDia(idEmpleado, LocalDate.now());
+    }
+
+    /** Variante con fecha explicita, para pruebas y consultas de un dia puntual. */
+    public RegistroAsistencia estadoDelDia(int idEmpleado, LocalDate fecha) {
+        Objects.requireNonNull(fecha, "La fecha del estado del dia es obligatoria.");
+        return registroDao.buscarPorEmpleadoYFecha(idEmpleado, fecha);
+    }
+
     /** Marcacion de entrada con fecha y hora actuales del sistema. */
     public String marcarEntrada(int idEmpleado) {
         return marcarEntrada(idEmpleado, LocalDateTime.now());
