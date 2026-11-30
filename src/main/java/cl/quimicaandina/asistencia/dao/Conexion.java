@@ -8,6 +8,7 @@ import java.lang.reflect.Proxy;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.util.Objects;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -77,6 +78,16 @@ public final class Conexion {
     /** Pool compartido; {@code null} mientras no se haya creado o tras cerrarlo. */
     private static volatile HikariDataSource fuente;
 
+    /**
+     * Conexión de la transacción explícita del hilo actual.
+     *
+     * <p>Mientras tiene valor, {@link #getConnection()} devuelve una vista de
+     * esa misma conexión para que todos los DAO participen del {@code commit} o
+     * del {@code rollback} que administra {@link #enTransaccion}. El enlace es
+     * por hilo: dos {@code SwingWorker} concurrentes no comparten transacción.</p>
+     */
+    private static final ThreadLocal<Connection> TRANSACCION = new ThreadLocal<>();
+
     public static final String URL =
             configurar("db.url", "DB_URL", "jdbc:mariadb://localhost:3306/sistema_asistencia");
     public static final String USUARIO = configurar("db.user", "DB_USER", "asistencia");
@@ -99,12 +110,133 @@ public final class Conexion {
      * {@code try-with-resources}. Las sentencias creadas a partir de esta
      * conexión nacen con {@link #TIMEOUT_CONSULTA_SEGUNDOS} de {@code queryTimeout}.</p>
      *
+     * <p>Dentro de {@link #enTransaccion}, devuelve una vista de la conexión
+     * transaccional del hilo: cerrarla no cierra la conexión real, de modo que
+     * cada DAO puede seguir usando su {@code try-with-resources} sin cortar la
+     * transacción común.</p>
+     *
      * @return conexión del pool, ajustada con el timeout de consulta
      * @throws SQLException si falta la clave, el pool está agotado o la base no
      *         responde dentro de {@link #TIMEOUT_CONEXION_MS}
      */
     public static Connection getConnection() throws SQLException {
+        Connection transaccional = TRANSACCION.get();
+        if (transaccional != null) {
+            return conTimeoutDeConsulta(sinCerrar(transaccional));
+        }
         return conTimeoutDeConsulta(fuente().getConnection());
+    }
+
+    /**
+     * Indica si el hilo actual ya está dentro de una transacción explícita.
+     *
+     * <p>La auditoría lo consulta para decidir si un fallo del evento debe
+     * propagarse y revertir la operación de negocio.</p>
+     *
+     * @return {@code true} si hay una transacción abierta en este hilo
+     */
+    public static boolean transaccionActiva() {
+        return TRANSACCION.get() != null;
+    }
+
+    /**
+     * Ejecuta un trabajo dentro de una transacción de escritura.
+     *
+     * <p>Obtiene una conexión del pool con {@code try-with-resources}, la pone en
+     * {@code autoCommit=false}, la enlaza al hilo actual y confirma al terminar.
+     * Si el trabajo falla, revierte antes de propagar la misma excepción. Si ya
+     * hay una transacción abierta en el hilo, el trabajo se une a ella: no se
+     * confirma ni se revierte por separado.</p>
+     *
+     * @param trabajo operación compuesta que debe ser atómica
+     * @param <T> tipo de resultado
+     * @return resultado del trabajo
+     */
+    public static <T> T enTransaccion(Transaccion.Trabajo<T> trabajo) {
+        return ejecutarTransaccion(trabajo, false);
+    }
+
+    /**
+     * Ejecuta un trabajo dentro de una transacción de solo lectura.
+     *
+     * <p>Usa el mismo enlace de conexión que {@link #enTransaccion}, pero sube
+     * el aislamiento a {@code REPEATABLE_READ} mientras dura el trabajo: las dos
+     * consultas del resumen ven el mismo snapshot y no pueden mezclar datos de
+     * dos instantes distintos.</p>
+     *
+     * @param trabajo lecturas relacionadas que deben ser consistentes
+     * @param <T> tipo de resultado
+     * @return resultado del trabajo
+     */
+    public static <T> T enTransaccionLectura(Transaccion.Trabajo<T> trabajo) {
+        return ejecutarTransaccion(trabajo, true);
+    }
+
+    private static <T> T ejecutarTransaccion(Transaccion.Trabajo<T> trabajo,
+            boolean soloLectura) {
+        Objects.requireNonNull(trabajo, "trabajo");
+        if (TRANSACCION.get() != null) {
+            // Transacción anidada: la exterior sigue siendo la dueña del commit.
+            return trabajo.ejecutar();
+        }
+
+        try (Connection conexion = fuente().getConnection()) {
+            boolean autoCommitOriginal = conexion.getAutoCommit();
+            int aislamientoOriginal = conexion.getTransactionIsolation();
+            try {
+                if (soloLectura) {
+                    conexion.setTransactionIsolation(Connection.TRANSACTION_REPEATABLE_READ);
+                }
+                conexion.setAutoCommit(false);
+                TRANSACCION.set(conexion);
+                T resultado;
+                try {
+                    resultado = trabajo.ejecutar();
+                } catch (RuntimeException | Error error) {
+                    revertir(conexion);
+                    throw error;
+                }
+                try {
+                    conexion.commit();
+                } catch (SQLException error) {
+                    revertir(conexion);
+                    throw error;
+                }
+                return resultado;
+            } finally {
+                TRANSACCION.remove();
+                restaurar(conexion, autoCommitOriginal, aislamientoOriginal);
+            }
+        } catch (SQLException e) {
+            throw new RuntimeException(
+                    "Error al ejecutar la transacción: " + e.getMessage(), e);
+        }
+    }
+
+    /** Revierte la transacción; un fallo del rollback no oculta el original. */
+    private static void revertir(Connection conexion) {
+        try {
+            conexion.rollback();
+        } catch (SQLException e) {
+            LOG.warn("No se pudo revertir la transacción: {}", e.getMessage());
+            LOG.debug("Detalle del fallo de rollback", e);
+        }
+    }
+
+    /** Restaura el estado que tenía la conexión del pool antes de la transacción. */
+    private static void restaurar(Connection conexion, boolean autoCommitOriginal,
+            int aislamientoOriginal) {
+        try {
+            if (conexion.getTransactionIsolation() != aislamientoOriginal) {
+                conexion.setTransactionIsolation(aislamientoOriginal);
+            }
+            if (conexion.getAutoCommit() != autoCommitOriginal) {
+                conexion.setAutoCommit(autoCommitOriginal);
+            }
+        } catch (SQLException e) {
+            LOG.debug("No se pudo restaurar el estado de la conexión transaccional: {}",
+                    e.getMessage());
+        }
     }
 
     /**
@@ -206,6 +338,25 @@ public final class Conexion {
                         }
                     }
                     return resultado;
+                });
+    }
+
+    /**
+     * Vista de una conexión transaccional cuyo {@code close()} no hace nada.
+     *
+     * <p>Los DAO cierran siempre la conexión que reciben; durante una
+     * transacción ese cierre debe ser inocuo para no devolver la conexión al
+     * pool antes del {@code commit}.</p>
+     */
+    private static Connection sinCerrar(Connection conexion) {
+        return (Connection) Proxy.newProxyInstance(
+                Conexion.class.getClassLoader(),
+                new Class<?>[] {Connection.class},
+                (proxy, metodo, argumentos) -> {
+                    if ("close".equals(metodo.getName())) {
+                        return null;
+                    }
+                    return invocar(conexion, metodo, argumentos);
                 });
     }
 

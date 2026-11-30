@@ -1,11 +1,13 @@
 package cl.quimicaandina.asistencia.dao;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.zaxxer.hikari.HikariDataSource;
 import java.io.IOException;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
+import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
 import org.h2.jdbc.JdbcConnection;
@@ -75,6 +77,91 @@ class ConexionTest {
                     .isEqualTo(Conexion.TIMEOUT_CONSULTA_SEGUNDOS);
             assertThat(preparada.getQueryTimeout())
                     .isEqualTo(Conexion.TIMEOUT_CONSULTA_SEGUNDOS);
+        }
+    }
+
+    @Test
+    @DisplayName("enTransaccion confirma al terminar y revierte si el trabajo falla")
+    void en_transaccion_confirma_y_revierte_todas_las_escrituras() throws SQLException {
+        borrarEventosDePrueba();
+
+        Conexion.enTransaccion(() -> {
+            assertThat(Conexion.transaccionActiva())
+                    .as("el trabajo ve la transacción abierta en su hilo")
+                    .isTrue();
+            insertarEventoDePrueba("UNO");
+            return null;
+        });
+
+        assertThat(Conexion.transaccionActiva())
+                .as("al terminar se libera el enlace del hilo")
+                .isFalse();
+        assertThat(contarEventosDePrueba()).isEqualTo(1);
+
+        assertThatThrownBy(() -> Conexion.enTransaccion(() -> {
+            insertarEventoDePrueba("DOS");
+            throw new IllegalStateException("falla simulada en la transacción");
+        }))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("falla simulada");
+
+        assertThat(Conexion.transaccionActiva()).isFalse();
+        assertThat(contarEventosDePrueba())
+                .as("la segunda escritura revierte junto con la primera")
+                .isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("enTransaccionLectura usa REPEATABLE_READ y comparte la conexión")
+    void en_transaccion_lectura_comparte_conexion_y_snapshot() throws SQLException {
+        JdbcConnection[] fisicas = new JdbcConnection[2];
+        boolean[] autoCommit = new boolean[2];
+        int[] aislamiento = new int[2];
+
+        Conexion.enTransaccionLectura(() -> {
+            for (int i = 0; i < 2; i++) {
+                try (Connection conexion = Conexion.getConnection()) {
+                    fisicas[i] = conexion.unwrap(JdbcConnection.class);
+                    autoCommit[i] = conexion.getAutoCommit();
+                    aislamiento[i] = conexion.getTransactionIsolation();
+                } catch (SQLException e) {
+                    throw new RuntimeException(e);
+                }
+            }
+            return null;
+        });
+
+        assertThat(fisicas[0]).isSameAs(fisicas[1]);
+        assertThat(autoCommit).containsOnly(false);
+        assertThat(aislamiento)
+                .containsOnly(Connection.TRANSACTION_REPEATABLE_READ);
+    }
+
+    private static void borrarEventosDePrueba() throws SQLException {
+        ejecutarEvento("DELETE FROM auditoria_evento WHERE actor = 'prueba-transaccion'");
+    }
+
+    private static void insertarEventoDePrueba(String accion) {
+        ejecutarEvento("INSERT INTO auditoria_evento (actor, accion, detalle) VALUES "
+                + "('prueba-transaccion', '" + accion + "', NULL)");
+    }
+
+    private static int contarEventosDePrueba() throws SQLException {
+        try (Connection conexion = Conexion.getConnection();
+             Statement sentencia = conexion.createStatement();
+             ResultSet rs = sentencia.executeQuery(
+                     "SELECT COUNT(*) FROM auditoria_evento WHERE actor = 'prueba-transaccion'")) {
+            rs.next();
+            return rs.getInt(1);
+        }
+    }
+
+    private static void ejecutarEvento(String sql) {
+        try (Connection conexion = Conexion.getConnection();
+             Statement sentencia = conexion.createStatement()) {
+            sentencia.executeUpdate(sql);
+        } catch (SQLException e) {
+            throw new RuntimeException("No se pudo preparar auditoria_evento: " + e.getMessage(), e);
         }
     }
 }
