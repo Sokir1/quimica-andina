@@ -16,10 +16,10 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 /**
- * Pruebas de {@link ExportadorCsv}: escapado RFC 4180, BOM UTF-8 y respeto del
- * orden y filtro visibles de la tabla.
+ * Pruebas de {@link ExportadorCsv}: escapado RFC 4180, BOM UTF-8, respeto del
+ * orden y filtro visibles de la tabla y neutralización de fórmulas.
  */
-@DisplayName("ExportadorCsv: escapado, BOM y orden visible")
+@DisplayName("ExportadorCsv: escapado, BOM, orden visible y neutralización de fórmulas")
 class ExportadorCsvTest {
 
     @TempDir
@@ -92,5 +92,32 @@ class ExportadorCsvTest {
 
         assertThat(Files.readString(destino, StandardCharsets.UTF_8))
                 .isEqualTo("\uFEFFRUN,Nombre" + System.lineSeparator());
+    }
+
+    @Test
+    @DisplayName("Las celdas que empiezan con =, +, - o @ se neutralizan como texto")
+    void neutraliza_formulas_al_inicio_de_celda() throws Exception {
+        JTable tabla = UiTestSupport.obtenerEnEdt(() -> {
+            DefaultTableModel modelo = new DefaultTableModel(
+                    new Object[] {"=Nombre", "Cargo", "Monto", "Fecha"}, 0);
+            // Fórmulas clásicas de CSV injection, incluso después de espacios.
+            modelo.addRow(new Object[] {"=SUM(A1,B1)", "+1", "-2+3", "@hipervinculo"});
+            // Falsos positivos legítimos: número negativo y fechas con guion.
+            modelo.addRow(new Object[] {"Ana", "Operaria", "-1500", "2026-11-29"});
+            modelo.addRow(new Object[] {"  =SUM(2,3)", "Luis", "-12.50", "29-11-2026"});
+            return new JTable(modelo);
+        });
+        Path destino = directorioTemporal.resolve("formulas.csv");
+
+        ExportadorCsv.exportar(tabla, destino);
+
+        List<String> lineas = Files.readAllLines(destino, StandardCharsets.UTF_8);
+        assertThat(lineas).hasSize(4);
+        assertThat(lineas.get(0)).isEqualTo("\uFEFF'=Nombre,Cargo,Monto,Fecha");
+        assertThat(lineas.get(1))
+                .isEqualTo("\"'=SUM(A1,B1)\",'+1,'-2+3,'@hipervinculo");
+        assertThat(lineas.get(2)).isEqualTo("Ana,Operaria,-1500,2026-11-29");
+        assertThat(lineas.get(3))
+                .isEqualTo("\"'  =SUM(2,3)\",Luis,-12.50,29-11-2026");
     }
 }
