@@ -36,13 +36,15 @@ import org.junit.jupiter.api.Test;
  * DAO se reemplaza por un ejecutor H2 aislado. El caso central es el
  * {@code LEFT JOIN} del resumen: un empleado activo sin ningún registro no
  * debe contarse como “salida sin marcar”. También se cubren los filtros
- * opcionales de fecha.</p>
+ * opcionales de fecha y el calendario de inasistencias (días hábiles,
+ * feriados y fecha de contratación).</p>
  */
 @DisplayName("ServicioReportes contra H2: LEFT JOIN y filtros de fecha")
 class ServicioReportesH2Test {
 
     private static final LocalDate LUNES = LocalDate.of(2026, 10, 5);
     private static final LocalDate MARTES = LocalDate.of(2026, 10, 6);
+    private static final LocalDate SABADO = LocalDate.of(2026, 10, 3);
     private static final LocalDate FUERA_DE_RANGO = LocalDate.of(2026, 9, 1);
 
     private static final String URL_H2 = "jdbc:h2:mem:reportes_" + UUID.randomUUID()
@@ -70,19 +72,20 @@ class ServicioReportesH2Test {
             sentencia.execute("DELETE FROM empleado");
             sentencia.execute("DELETE FROM turno");
             sentencia.execute("DELETE FROM area");
+            sentencia.execute("DELETE FROM feriado");
 
             sentencia.execute("INSERT INTO area (id_area, nombre_area) VALUES "
                     + "(1, 'Ventas'), (2, 'Bodega')");
             sentencia.execute("INSERT INTO turno (id_turno, nombre_turno, hora_entrada, "
                     + "hora_salida) VALUES (1, 'Manana estandar', '08:30:00', '17:30:00')");
             sentencia.execute("INSERT INTO empleado (id_empleado, run, nombres, apellidos, "
-                    + "id_area, id_turno, activo) VALUES "
-                    + "(1, 'DEMO-001', 'Ana', 'Perez', 1, 1, 1), "
-                    + "(2, 'DEMO-002', 'Luis', 'Soto', 1, 1, 1), "
-                    + "(3, 'DEMO-003', 'Carla', 'Diaz', 1, 1, 1), "
-                    + "(4, 'DEMO-004', 'Diego', 'Rojas', 1, 1, 1), "
-                    + "(5, 'DEMO-005', 'Elena', 'Fuentes', 1, 1, 0), "
-                    + "(6, 'DEMO-006', 'Franco', 'Silva', 1, 1, 1)");
+                    + "id_area, id_turno, activo, fecha_contratacion) VALUES "
+                    + "(1, 'DEMO-001', 'Ana', 'Perez', 1, 1, 1, DATE '2025-01-01'), "
+                    + "(2, 'DEMO-002', 'Luis', 'Soto', 1, 1, 1, DATE '2025-01-01'), "
+                    + "(3, 'DEMO-003', 'Carla', 'Diaz', 1, 1, 1, DATE '2025-01-01'), "
+                    + "(4, 'DEMO-004', 'Diego', 'Rojas', 1, 1, 1, DATE '2025-01-01'), "
+                    + "(5, 'DEMO-005', 'Elena', 'Fuentes', 1, 1, 0, DATE '2025-01-01'), "
+                    + "(6, 'DEMO-006', 'Franco', 'Silva', 1, 1, 1, DATE '2025-01-01')");
 
             sentencia.execute("INSERT INTO registro_asistencia (id_empleado, fecha, "
                     + "hora_entrada, hora_salida, estado_entrada, estado_salida) VALUES "
@@ -182,6 +185,64 @@ class ServicioReportesH2Test {
 
         List<Inasistencia> soloLunes = servicio.inasistencias(LUNES, LUNES).filas();
         assertThat(soloLunes)
+                .extracting(Inasistencia::run)
+                .containsExactlyInAnyOrder("DEMO-001", "DEMO-004", "DEMO-006");
+    }
+
+    @Test
+    @DisplayName("Inasistencias: contratado a mitad del rango no falta antes de su contratación")
+    void inasistencias_no_cuentan_antes_de_la_contratacion() throws SQLException {
+        try (Connection conexion = fuente.getConnection();
+             Statement sentencia = conexion.createStatement()) {
+            sentencia.execute("INSERT INTO empleado (id_empleado, run, nombres, apellidos, "
+                    + "fecha_contratacion, id_area, id_turno, activo) VALUES "
+                    + "(7, 'DEMO-007', 'Gabriela', 'Nunez', DATE '2026-10-06', 1, 1, 1)");
+        }
+
+        List<Inasistencia> filas = servicio.inasistencias(LUNES, MARTES).filas();
+
+        assertThat(filas)
+                .filteredOn(fila -> "DEMO-007".equals(fila.run()))
+                .extracting(Inasistencia::fechaFaltante)
+                .containsExactly(MARTES);
+    }
+
+    @Test
+    @DisplayName("Inasistencias: una marca excepcional de sábado no genera faltas de fin de semana")
+    void inasistencias_ignoran_una_marca_excepcional_de_sabado() throws SQLException {
+        try (Connection conexion = fuente.getConnection();
+             Statement sentencia = conexion.createStatement()) {
+            sentencia.execute("INSERT INTO registro_asistencia (id_empleado, fecha, "
+                    + "hora_entrada, hora_salida, estado_entrada, estado_salida) VALUES "
+                    + "(2, DATE '2026-10-03', TIME '09:00:00', TIME '13:00:00', "
+                    + "'PUNTUAL', 'NORMAL')");
+        }
+
+        assertThat(servicio.registros(SABADO, SABADO).filas())
+                .extracting(RegistroDia::run)
+                .containsExactly("DEMO-002");
+
+        List<Inasistencia> filas = servicio.inasistencias(SABADO, LUNES).filas();
+
+        assertThat(filas).extracting(Inasistencia::fechaFaltante).containsOnly(LUNES);
+        assertThat(filas)
+                .extracting(Inasistencia::run)
+                .containsExactlyInAnyOrder("DEMO-001", "DEMO-004", "DEMO-006");
+    }
+
+    @Test
+    @DisplayName("Inasistencias: un feriado registrado no cuenta como falta")
+    void inasistencias_no_cuentan_feriados() throws SQLException {
+        try (Connection conexion = fuente.getConnection();
+             Statement sentencia = conexion.createStatement()) {
+            sentencia.execute("INSERT INTO feriado (fecha, descripcion) VALUES "
+                    + "(DATE '2026-10-06', 'Feriado de prueba')");
+        }
+
+        List<Inasistencia> filas = servicio.inasistencias(LUNES, MARTES).filas();
+
+        assertThat(filas).extracting(Inasistencia::fechaFaltante).containsOnly(LUNES);
+        assertThat(filas)
                 .extracting(Inasistencia::run)
                 .containsExactlyInAnyOrder("DEMO-001", "DEMO-004", "DEMO-006");
     }
