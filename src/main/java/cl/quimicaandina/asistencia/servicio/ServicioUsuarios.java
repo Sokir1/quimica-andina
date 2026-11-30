@@ -31,7 +31,9 @@ import org.slf4j.LoggerFactory;
  *
  * <p>Las mutaciones de cuentas respetan dos guardas de administración: nunca
  * se puede dejar al sistema sin administradores activos y un administrador no
- * puede quitarse su propio rol ni desactivar su propia cuenta.</p>
+ * puede quitarse su propio rol ni desactivar su propia cuenta. Además, un id
+ * que no corresponde a ninguna cuenta se rechaza antes de escribir o auditar:
+ * modificar, eliminar y reactivar exigen que el trabajador exista.</p>
  *
  * <p>Las operaciones compuestas (modificar la ficha y cambiar la clave, o
  * migrar el hash heredado y registrar el evento) se ejecutan en una única
@@ -241,6 +243,9 @@ public class ServicioUsuarios {
         validarDatos(empleado, claveNuevaOpcional, false);
         List<Empleado> todos = Objects.requireNonNullElse(empleadoDao.listarTodos(), List.of());
         Empleado actual = buscarEmpleado(todos, empleado.getIdEmpleado());
+        if (actual == null) {
+            throw new ExcepcionNegocio("El trabajador indicado no existe.");
+        }
         validarCambioDeRolYEstado(todos, actual, empleado, actor);
         String hashNuevo = claveNuevaOpcional == null || claveNuevaOpcional.isBlank()
                 ? null
@@ -267,10 +272,12 @@ public class ServicioUsuarios {
         String actorNormalizado = actor(actor);
         List<Empleado> todos = Objects.requireNonNullElse(empleadoDao.listarTodos(), List.of());
         Empleado actual = buscarEmpleado(todos, idEmpleado);
+        if (actual == null) {
+            throw new ExcepcionNegocio("El trabajador indicado no existe.");
+        }
         validarDesactivacion(todos, actual, actorNormalizado);
         empleadoDao.cambiarActivo(idEmpleado, false);
-        auditoria.empleadoDesactivado(actorNormalizado, idEmpleado,
-                actual == null ? null : actual.getCorreo());
+        auditoria.empleadoDesactivado(actorNormalizado, idEmpleado, actual.getCorreo());
     }
 
     /**
@@ -285,8 +292,13 @@ public class ServicioUsuarios {
 
     /** Reactiva una cuenta y audita quién lo hizo. */
     public void activarEmpleado(int idEmpleado, String actor) {
+        List<Empleado> todos = Objects.requireNonNullElse(empleadoDao.listarTodos(), List.of());
+        Empleado actual = buscarEmpleado(todos, idEmpleado);
+        if (actual == null) {
+            throw new ExcepcionNegocio("El trabajador indicado no existe.");
+        }
         empleadoDao.cambiarActivo(idEmpleado, true);
-        auditoria.empleadoReactivado(actor(actor), idEmpleado, null);
+        auditoria.empleadoReactivado(actor(actor), idEmpleado, actual.getCorreo());
     }
 
     /** Desactiva una cuenta conservando la fila y el historial (borrado lógico). */
