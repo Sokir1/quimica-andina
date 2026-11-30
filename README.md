@@ -117,6 +117,14 @@ con Flyway, incluidos los datos demo. El detalle del esquema, las consultas de
 comprobación y el reset están en
 [docs/BASE-DE-DATOS.md](docs/BASE-DE-DATOS.md).
 
+La base se publica **solo en loopback** (`DB_BIND=127.0.0.1`): un clon recién
+bajado no queda accesible desde la red local. Lo mismo vale para Adminer
+(`docker compose --profile tools up -d`, <http://localhost:8081>), que también
+escucha solo en loopback (`ADMINER_BIND`). Si necesitás conectar desde otra
+máquina de confianza, poné `DB_BIND=0.0.0.0` en `.env` y recreá el contenedor
+con `docker compose up -d db`; en una red compartida eso deja la base expuesta
+sin TLS, así que no lo dejes como default.
+
 #### Opción manual: importar el snapshot
 
 Importá `database/schema-demo.sql` en una instancia de MariaDB **sin una base `sistema_asistencia` previa**. El script crea la base, las tablas, las vistas y los datos de demostración; no elimina bases existentes.
