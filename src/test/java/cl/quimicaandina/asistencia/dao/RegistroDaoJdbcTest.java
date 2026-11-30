@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import cl.quimicaandina.asistencia.modelo.RegistroAsistencia;
+import cl.quimicaandina.asistencia.modelo.ResultadoTabla;
 import cl.quimicaandina.asistencia.servicio.ExcepcionNegocio;
 import java.io.IOException;
 import java.sql.Connection;

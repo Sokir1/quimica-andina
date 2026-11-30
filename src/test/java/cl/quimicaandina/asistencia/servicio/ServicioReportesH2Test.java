@@ -3,8 +3,8 @@ package cl.quimicaandina.asistencia.servicio;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import cl.quimicaandina.asistencia.dao.RegistroDao;
-import cl.quimicaandina.asistencia.dao.ResultadoTabla;
 import cl.quimicaandina.asistencia.modelo.RegistroAsistencia;
+import cl.quimicaandina.asistencia.modelo.ResultadoTabla;
 import cl.quimicaandina.asistencia.servicio.ServicioReportes.Atraso;
 import cl.quimicaandina.asistencia.servicio.ServicioReportes.Inasistencia;
 import cl.quimicaandina.asistencia.servicio.ServicioReportes.RegistroDia;

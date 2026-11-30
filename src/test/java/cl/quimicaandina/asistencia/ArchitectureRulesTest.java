@@ -55,17 +55,6 @@ class ArchitectureRulesTest {
     private static final List<String> PROHIBIDOS_EN_UI = List.of(
             PAQUETE_RAIZ + ".dao");
 
-    /**
-     * Unica excepcion de la capa ui: {@code ResultadoTabla} es un DTO de solo
-     * datos que comparten los reportes de administracion y los datos de
-     * demostracion. El portal del trabajador ya no usa ningun DAO. Mover ese DTO
-     * toca {@code ServicioReportes} y {@code VistaAdmin}, fuera del alcance de
-     * este cambio; la excepcion queda explicita para que un import nuevo de dao
-     * siga fallando.
-     */
-    private static final List<String> PERMITIDOS_EN_UI = List.of(
-            PAQUETE_RAIZ + ".dao.ResultadoTabla");
-
     private static final Pattern PATRON_IMPORT =
             Pattern.compile("(?m)^\\s*import\\s+(?:static\\s+)?([\\w.*]+)\\s*;");
 
@@ -103,13 +92,12 @@ class ArchitectureRulesTest {
     }
 
     @Test
-    @DisplayName("ui no importa el paquete dao (solo se tolera el DTO ResultadoTabla)")
+    @DisplayName("ui no importa nada del paquete dao (sin excepciones)")
     void ui_no_depende_de_la_capa_de_persistencia() {
         List<Fuente> fuentes = leerCapa("ui");
         assertThat(fuentes).as("archivos .java en la capa ui").isNotEmpty();
-        assertThat(buscarViolaciones(fuentes, "ui", PROHIBIDOS_EN_UI, PERMITIDOS_EN_UI))
-                .as("violaciones de dependencia en la capa ui; unico import permitido de dao: %s",
-                        PERMITIDOS_EN_UI)
+        assertThat(buscarViolaciones(fuentes, "ui", PROHIBIDOS_EN_UI))
+                .as("violaciones de dependencia en la capa ui")
                 .isEmpty();
     }
 
@@ -210,14 +198,17 @@ class ArchitectureRulesTest {
         Fuente uiSintetica = new Fuente(
                 "ui/EjemploUI.java",
                 List.of(PAQUETE_RAIZ + ".dao.RegistroDao",
-                        PAQUETE_RAIZ + ".dao.ResultadoTabla"),
+                        PAQUETE_RAIZ + ".dao.ResultadoTabla",
+                        PAQUETE_RAIZ + ".modelo.ResultadoTabla"),
                 "");
         List<String> violacionesUi =
-                buscarViolaciones(List.of(uiSintetica), "ui", PROHIBIDOS_EN_UI, PERMITIDOS_EN_UI);
+                buscarViolaciones(List.of(uiSintetica), "ui", PROHIBIDOS_EN_UI);
         assertThat(violacionesUi)
-                .as("ui no puede importar DAOs; el DTO ResultadoTabla queda tolerado")
-                .hasSize(1);
-        assertThat(violacionesUi.get(0)).contains("RegistroDao");
+                .as("ui no puede importar nada de dao, ni siquiera el DTO ya migrado a modelo")
+                .hasSize(2)
+                .anySatisfy(violacion -> assertThat(violacion).contains("dao.RegistroDao"))
+                .anySatisfy(violacion -> assertThat(violacion).contains("dao.ResultadoTabla"))
+                .noneMatch(violacion -> violacion.contains("modelo.ResultadoTabla"));
     }
 
     private static void assertSinDependenciasProhibidas(String capa, List<String> paquetesProhibidos) {
@@ -230,17 +221,11 @@ class ArchitectureRulesTest {
 
     private static List<String> buscarViolaciones(
             List<Fuente> fuentes, String capa, List<String> paquetesProhibidos) {
-        return buscarViolaciones(fuentes, capa, paquetesProhibidos, List.of());
-    }
-
-    private static List<String> buscarViolaciones(List<Fuente> fuentes, String capa,
-            List<String> paquetesProhibidos, List<String> importsPermitidos) {
         List<String> violaciones = new ArrayList<>();
         for (Fuente fuente : fuentes) {
             for (String importado : fuente.imports()) {
                 for (String prohibido : paquetesProhibidos) {
-                    if (importaPaquete(importado, prohibido)
-                            && !importsPermitidos.contains(importado)) {
+                    if (importaPaquete(importado, prohibido)) {
                         violaciones.add(fuente.rutaRelativa() + " importa " + importado
                                 + " (prohibido para " + capa + ": " + prohibido + ")");
                     }

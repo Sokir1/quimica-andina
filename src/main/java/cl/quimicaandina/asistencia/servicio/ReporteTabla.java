@@ -1,6 +1,6 @@
 package cl.quimicaandina.asistencia.servicio;
 
-import cl.quimicaandina.asistencia.dao.ResultadoTabla;
+import cl.quimicaandina.asistencia.modelo.ResultadoTabla;
 import java.util.List;
 
 /**

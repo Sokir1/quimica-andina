@@ -371,10 +371,12 @@ $jar = (Get-ChildItem target\asistencia-*-jar-with-dependencies.jar |
 java -cp $jar cl.quimicaandina.asistencia.db.Migrador
 ```
 
-`Migrador` usa por defecto `jdbc:mariadb://localhost:3307/sistema_asistencia` y
+`Migrador` usa por defecto `jdbc:mariadb://localhost:3306/sistema_asistencia` y
 el usuario `asistencia`; `DB_PASSWORD` es obligatoria y no tiene valor por
-defecto. Si la base no responde, el proceso termina con código 1 y un mensaje
-que indica la URL y el comando de Docker a revisar.
+defecto. Con el MariaDB de `docker compose`, que publica el 3307, hay que
+definir `DB_URL` igual que para la aplicación. Si la base no responde, el
+proceso termina con código 1 y un mensaje que indica la URL y el comando de
+Docker a revisar.
 
 Podés ejecutarlo dos veces seguidas: la segunda debe informar
 `La base ya estaba al día: no había migraciones pendientes.` y devolver 0.

@@ -1,8 +1,8 @@
 package cl.quimicaandina.asistencia.ui;
 
-import cl.quimicaandina.asistencia.dao.ResultadoTabla;
 import cl.quimicaandina.asistencia.modelo.Area;
 import cl.quimicaandina.asistencia.modelo.Empleado;
+import cl.quimicaandina.asistencia.modelo.ResultadoTabla;
 import cl.quimicaandina.asistencia.modelo.Turno;
 import cl.quimicaandina.asistencia.servicio.ServicioReportes;
 import cl.quimicaandina.asistencia.servicio.ServicioUsuarios;

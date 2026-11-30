@@ -50,8 +50,8 @@ flowchart TB
 | --- | --- | --- |
 | Presentación | `ui` | `VentanaLogin`, `VentanaAdmin`, `VentanaTrabajador`, `VistaLogin`, `VistaAdmin`, `VistaTrabajador`, `DialogoEmpleado`, `TareasUI`, `Estilo`, `BotonColor`, `Principal`. |
 | Servicio | `servicio` | `ServicioAsistencia` (V1–V6), `ServicioUsuarios`, `ServicioReportes`, `ServicioAuditoria`, `ControlIntentosLogin`, `ExcepcionNegocio`. |
-| Persistencia | `dao` | Interfaces DAO (incluidas `FeriadoDao` y `AuditoriaDao`), implementaciones `*DaoJdbc`, `Conexion`, `ResultadoTabla`. |
-| Dominio | `modelo` | `Area`, `Empleado`, `Turno`, `Feriado`, `RegistroAsistencia`, `EventoAuditoria`. |
+| Persistencia | `dao` | Interfaces DAO (incluidas `FeriadoDao` y `AuditoriaDao`), implementaciones `*DaoJdbc` y `Conexion`. |
+| Dominio | `modelo` | `Area`, `Empleado`, `Turno`, `Feriado`, `RegistroAsistencia`, `EventoAuditoria` y `ResultadoTabla`. |
 
 ```mermaid
 flowchart TB

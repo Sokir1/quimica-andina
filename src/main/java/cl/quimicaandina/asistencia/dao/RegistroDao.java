@@ -1,6 +1,7 @@
 package cl.quimicaandina.asistencia.dao;
 
 import cl.quimicaandina.asistencia.modelo.RegistroAsistencia;
+import cl.quimicaandina.asistencia.modelo.ResultadoTabla;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.List;
