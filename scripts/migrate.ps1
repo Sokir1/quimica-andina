@@ -11,8 +11,10 @@
     3. Sincroniza database/migrations con src/main/resources/db/migration,
        que es la copia que empaqueta Maven y lee Flyway desde el classpath.
     4. Compila el fat jar si hace falta y ejecuta:
-         java -cp target/asistencia-2.0.0-jar-with-dependencies.jar `
+         java -cp <fat jar más reciente de target> `
               cl.quimicaandina.asistencia.db.Migrador
+       El jar se resuelve por glob y por versión, así que subir la versión en
+       pom.xml no obliga a editar este script.
     5. Deja DB_URL/DB_USER/DB_PASSWORD en el proceso del migrador; la
        aplicación los recibe por variables de entorno, igual que antes.
 
@@ -37,6 +39,9 @@ param(
 $ErrorActionPreference = 'Stop'
 $raiz = Split-Path -Parent $PSScriptRoot
 Set-Location -LiteralPath $raiz
+
+# El jar se resuelve por glob y por versión: subir pom.xml no rompe este script.
+. (Join-Path $PSScriptRoot 'jar-ejecutable.ps1')
 
 function Leer-ArchivoEnv {
     param([string]$Ruta)
@@ -149,7 +154,7 @@ if ($sincronizado) {
     Write-Host '==> Copia de migraciones sincronizada en src/main/resources/db/migration.' -ForegroundColor Cyan
 }
 
-$jar = Join-Path $raiz 'target/asistencia-2.0.0-jar-with-dependencies.jar'
+$jar = Obtener-JarEjecutable -RaizProyecto $raiz
 if (-not $SinCompilar) {
     $mvnw = if (Test-Path -LiteralPath (Join-Path $raiz 'mvnw.cmd')) {
         Join-Path $raiz 'mvnw.cmd'
@@ -161,10 +166,13 @@ if (-not $SinCompilar) {
     if ($LASTEXITCODE -ne 0) {
         throw "La compilación terminó con código $LASTEXITCODE. Revisá la salida de Maven."
     }
+    # Se resuelve después de compilar para tomar el jar recién generado.
+    $jar = Obtener-JarEjecutable -RaizProyecto $raiz
 }
-if (-not (Test-Path -LiteralPath $jar)) {
-    throw "No existe el jar $jar. Ejecutá sin -SinCompilar para generarlo."
+if (-not $jar) {
+    throw "No hay ningún fat jar asistencia-*-jar-with-dependencies.jar en target. Ejecutá sin -SinCompilar para generarlo."
 }
+Write-Host "==> Usando $jar" -ForegroundColor Cyan
 
 $env:DB_URL = "jdbc:mariadb://localhost:$($config['DB_PORT'])/$($config['MARIADB_DATABASE'])"
 $env:DB_USER = $config['MARIADB_USER']
