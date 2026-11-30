@@ -24,7 +24,9 @@ import javax.swing.JPanel;
  * alcanza para ejecutar el generador):</p>
  * <pre>
  * .\mvnw.cmd -B -DskipTests package
- * java "-Djava.awt.headless=true" -cp target/asistencia-2.0.0-jar-with-dependencies.jar `
+ * $jar = (Get-ChildItem target\asistencia-*-jar-with-dependencies.jar |
+ *         Sort-Object LastWriteTime | Select-Object -Last 1).FullName
+ * java "-Djava.awt.headless=true" -cp $jar `
  *      cl.quimicaandina.asistencia.ui.Capturas
  * </pre>
  */

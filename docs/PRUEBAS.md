@@ -34,18 +34,19 @@ requiere Docker.
 | `ExportadorCsvTest` | Componentes headless | 3 | Escapado RFC 4180, BOM, orden visible y tabla vacía |
 | `PanelMensajeTest` | Componentes headless | 3 | Visibilidad, tipo, escapado HTML y pintado del banner |
 | `SchemaMigrationsTest` | Unitaria (H2 + archivos) | 7 | Versiones consecutivas, copias sincronizadas, snapshot y SQL H2 |
+| `DocumentacionConsistenciaTest` | Unitaria (archivos) | 2 | Versión del pom en scripts y documentación; conteo de MariaDB alineado |
 | `ArchitectureRulesTest` | Unitaria (archivos) | 7 | Reglas de dependencia entre capas y ausencia de salida por consola |
 | `PasswordSecurityTest` | Unitaria (sin mocks) | 12 | Contrato PBKDF2, sal e iteraciones, hashes heredados y formatos inválidos |
 | `RegistroDaoJdbcTest` | Integración (`@Tag("integration")`) | 10 | Mapeo JDBC real contra H2 en modo MySQL, incluida la consulta parametrizada |
 | `TurnoDaoJdbcTest` | Integración (`@Tag("integration")`) | 3 | Turno asignado al empleado mediante JOIN |
 | `MariaDbAsistenciaIT` | Integración real (Testcontainers + Failsafe) | 7 | Flyway V1..V6, datos demo, login PBKDF2, DAO y restricciones en MariaDB 11.4 |
-| **Total** | | **173** | 145 en el ciclo corto + 21 H2 + 7 MariaDB con `-Pintegration` |
+| **Total** | | **175** | 147 en el ciclo corto + 21 H2 + 7 MariaDB con `-Pintegration` |
 
 La suite `MariaDbAsistenciaIT` suma 7 pruebas de integración real con
 Testcontainers y MariaDB 11.4 (Flyway V1..V6, DAO, vistas y restricciones). El
 perfil `integration` la ejecuta en un fork de Failsafe, en una JVM aparte, porque
 `Conexion` fija su URL al cargar la clase. Sin Docker la clase se omite
-(`@Testcontainers(disabledWithoutDocker = true)`) y el perfil ejecuta 166 pruebas.
+(`@Testcontainers(disabledWithoutDocker = true)`) y el perfil ejecuta 168 pruebas.
 
 ## `ServicioAsistenciaTest`
 
@@ -180,6 +181,19 @@ Verifica la deuda #9 sin MariaDB ni Docker:
 | Evolución | El snapshot incluye V2 (`VARCHAR(255)`), las tres vistas, los índices y los CHECK |
 | H2 | `schema-h2.sql` se ejecuta en H2 y rechaza dobles marcas y salidas anteriores a la entrada |
 
+## `DocumentacionConsistenciaTest`
+
+Es una prueba de documentación: no ejecuta la aplicación, lee archivos del
+repositorio y falla si la documentación vuelve a desalinearse del código.
+
+| Caso | Comprobación |
+| --- | --- |
+| Versión | Lee `<version>` de `pom.xml` y exige que cada mención `asistencia-X.Y.Z-jar-with-dependencies.jar` de `scripts/*.ps1`, `README.md`, `README.en.md`, `CONTRIBUTING.md`, `SECURITY.md` y `docs/**/*.md` coincida con esa versión. Las referencias sin versión fija (glob `asistencia-*-...`, `<versión>` o los scripts que resuelven el jar solos) pasan siempre. |
+| Conteo MariaDB | Cuenta las anotaciones `@Test` de `MariaDbAsistenciaIT` (sin confundirlas con `@Testcontainers`) y exige que el número documentado en `docs/PRUEBAS.md` y en el README coincida. |
+
+`CHANGELOG.md` queda fuera del escaneo de versión porque es un registro
+histórico de releases y puede citar artefactos de versiones anteriores.
+
 ## `RegistroDaoJdbcTest` (integración)
 
 Se ejecuta solo con el perfil `integration`. Crea en memoria un esquema H2 con
@@ -229,10 +243,10 @@ inexistente devuelve `null` y que `listarTodos` respeta el orden.
 ## Cómo ejecutar
 
 ```powershell
-# Ciclo corto: pruebas unitarias, H2 y de componentes headless (145 tests)
+# Ciclo corto: pruebas unitarias, H2 y de componentes headless (147 tests)
 .\mvnw.cmd -B test
 
-# Todas las pruebas: 173 (145 del ciclo corto + 21 H2 + 7 MariaDB 11.4)
+# Todas las pruebas: 175 (147 del ciclo corto + 21 H2 + 7 MariaDB 11.4)
 .\mvnw.cmd -B test -Pintegration
 
 # Una clase o un método concreto
@@ -243,12 +257,12 @@ inexistente devuelve `null` y que `listarTodos` respeta el orden.
 La salida esperada del ciclo corto termina así:
 
 ```text
-[INFO] Tests run: 145, Failures: 0, Errors: 0, Skipped: 0
+[INFO] Tests run: 147, Failures: 0, Errors: 0, Skipped: 0
 [INFO] BUILD SUCCESS
 ```
 
-Con `-Pintegration` el conteo sube a 173: 166 con Surefire y 7 con Failsafe. Si
-no hay Docker, las 7 de MariaDB se omiten y quedan 166. `.\mvnw.cmd -B verify`
+Con `-Pintegration` el conteo sube a 175: 168 con Surefire y 7 con Failsafe. Si
+no hay Docker, las 7 de MariaDB se omiten y quedan 168. `.\mvnw.cmd -B verify`
 agrega el informe de cobertura JaCoCo en `target/site/jacoco/index.html` y el
 análisis de SpotBugs.
 
