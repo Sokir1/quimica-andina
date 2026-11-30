@@ -258,5 +258,5 @@ historial de V1.
 - [Arquitectura](../ARCHITECTURE.md) · [Base de datos](../BASE-DE-DATOS.md) · [Pruebas](../PRUEBAS.md)
 - [ADR 0002 · JDBC sin ORM](0002-jdbc-sin-orm.md) · [ADR 0003 · Reglas de negocio en el servicio](0003-reglas-de-negocio-en-servicio.md)
 - [ADR 0008 · SwingWorker fuera del EDT](0008-swingworker-fuera-del-edt.md) · [ADR 0009 · Pruebas con MariaDB real](0009-pruebas-integracion-mariadb-testcontainers.md)
-- [VistaAdmin](../../src/main/java/cl/quimicaandina/asistencia/ui/VistaAdmin.java) · [RegistroDao](../../src/main/java/cl/quimicaandina/asistencia/dao/RegistroDao.java) · [ResultadoTabla](../../src/main/java/cl/quimicaandina/asistencia/dao/ResultadoTabla.java)
+- [VistaAdmin](../../src/main/java/cl/quimicaandina/asistencia/ui/VistaAdmin.java) · [RegistroDao](../../src/main/java/cl/quimicaandina/asistencia/dao/RegistroDao.java) · [ResultadoTabla](../../src/main/java/cl/quimicaandina/asistencia/modelo/ResultadoTabla.java)
 - `src/main/java/cl/quimicaandina/asistencia/servicio/ServicioReportes.java` · `src/main/java/cl/quimicaandina/asistencia/servicio/ServicioAuditoria.java` · `database/migrations/V6__auditoria_eventos.sql`

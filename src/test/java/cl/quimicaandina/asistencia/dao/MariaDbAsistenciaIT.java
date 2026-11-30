@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import cl.quimicaandina.asistencia.modelo.Area;
 import cl.quimicaandina.asistencia.modelo.Empleado;
 import cl.quimicaandina.asistencia.modelo.RegistroAsistencia;
+import cl.quimicaandina.asistencia.modelo.ResultadoTabla;
 import cl.quimicaandina.asistencia.modelo.Turno;
 import cl.quimicaandina.asistencia.servicio.ExcepcionNegocio;
 import cl.quimicaandina.asistencia.servicio.ServicioAsistencia;
