@@ -157,7 +157,10 @@ class ServicioReportesTest {
         verify(registroDao).consultaTabla(sql.capture(), parametros.capture());
         assertThat(sql.getValue())
                 .contains("LEFT JOIN registro_asistencia r")
-                .contains("d.fecha BETWEEN ? AND ?");
+                .contains("d.fecha BETWEEN ? AND ?")
+                .contains("d.fecha >= e.fecha_contratacion")
+                .contains("DAYOFWEEK(d.fecha) BETWEEN 2 AND 6")
+                .contains("NOT EXISTS (SELECT 1 FROM feriado f WHERE f.fecha = d.fecha)");
         assertThat(parametros.getValue()).containsExactly(LUNES, LUNES);
     }
 

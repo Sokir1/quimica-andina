@@ -44,7 +44,14 @@ public final class ServicioReportes {
             + "CROSS JOIN (SELECT DISTINCT fecha FROM registro_asistencia) d "
             + "LEFT JOIN registro_asistencia r "
             + "ON r.id_empleado = e.id_empleado AND r.fecha = d.fecha "
-            + "WHERE e.activo = 1 AND r.id_registro IS NULL";
+            + "WHERE e.activo = 1 AND r.id_registro IS NULL "
+            // Solo días hábiles: V4 rechaza sábados y domingos, así que una
+            // marca excepcional de fin de semana no debe inventar faltas.
+            + "AND DAYOFWEEK(d.fecha) BETWEEN 2 AND 6 "
+            // Los feriados de V5 tampoco son días de asistencia esperada.
+            + "AND NOT EXISTS (SELECT 1 FROM feriado f WHERE f.fecha = d.fecha) "
+            // Nadie puede faltar antes de su fecha de contratación.
+            + "AND d.fecha >= e.fecha_contratacion";
 
     private static final String SQL_REGISTROS =
             "SELECT r.fecha, e.run, CONCAT(CONCAT(e.nombres, ' '), e.apellidos) AS empleado, "
@@ -118,8 +125,15 @@ public final class ServicioReportes {
     }
 
     /**
-     * Inasistencias: empleados activos sin registro en una fecha que sí tiene
-     * marcas de otras personas. El rango limita las fechas consideradas.
+     * Inasistencias: empleados activos sin registro en un día hábil que sí
+     * tiene marcas de otras personas.
+     *
+     * <p>El calendario se limita a lunes a viernes, excluye los feriados
+     * registrados en V5 y descarta las fechas anteriores a la
+     * {@code fecha_contratacion} de cada empleado. La tabla {@code empleado}
+     * no guarda la fecha de desactivación, así que los empleados inactivos se
+     * excluyen por completo con {@code activo = 1}. El rango pedido limita las
+     * fechas consideradas.</p>
      */
     public ReporteTabla<Inasistencia> inasistencias(LocalDate desde, LocalDate hasta) {
         validarRango(desde, hasta);
