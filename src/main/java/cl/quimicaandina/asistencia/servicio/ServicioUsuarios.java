@@ -4,6 +4,8 @@ import cl.quimicaandina.asistencia.dao.AreaDao;
 import cl.quimicaandina.asistencia.dao.AreaDaoJdbc;
 import cl.quimicaandina.asistencia.dao.EmpleadoDao;
 import cl.quimicaandina.asistencia.dao.EmpleadoDaoJdbc;
+import cl.quimicaandina.asistencia.dao.Transaccion;
+import cl.quimicaandina.asistencia.dao.TransaccionJdbc;
 import cl.quimicaandina.asistencia.dao.TurnoDao;
 import cl.quimicaandina.asistencia.dao.TurnoDaoJdbc;
 import cl.quimicaandina.asistencia.modelo.Area;
@@ -15,6 +17,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.regex.Pattern;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * Reglas de gestión de usuarios (GU-01 crear, GU-02 modificar, GU-03 eliminar
@@ -28,6 +32,11 @@ import java.util.regex.Pattern;
  * <p>Las mutaciones de cuentas respetan dos guardas de administración: nunca
  * se puede dejar al sistema sin administradores activos y un administrador no
  * puede quitarse su propio rol ni desactivar su propia cuenta.</p>
+ *
+ * <p>Las operaciones compuestas (modificar la ficha y cambiar la clave, o
+ * migrar el hash heredado y registrar el evento) se ejecutan en una única
+ * transacción JDBC: si la segunda escritura falla, la primera también se
+ * revierte.</p>
  */
 public class ServicioUsuarios {
 
@@ -62,6 +71,8 @@ public class ServicioUsuarios {
             Pattern.compile("^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$");
     private static final String ACTOR_SISTEMA = "sistema";
 
+    private static final Logger LOG = LoggerFactory.getLogger(ServicioUsuarios.class);
+
     /**
      * Los intentos se comparten entre instancias para que crear otra ventana de
      * login no reinicie el bloqueo. Las pruebas inyectan su propio rastreador
@@ -75,32 +86,51 @@ public class ServicioUsuarios {
     private final TurnoDao turnoDao;
     private final ServicioAuditoria auditoria;
     private final ControlIntentosLogin intentos;
+    private final Transaccion transaccion;
 
     /** Constructor de producción. */
     public ServicioUsuarios() {
         this(new EmpleadoDaoJdbc(), new AreaDaoJdbc(), new TurnoDaoJdbc(),
-                new ServicioAuditoria(), INTENTOS_COMPARTIDOS);
+                new ServicioAuditoria(), INTENTOS_COMPARTIDOS, new TransaccionJdbc());
     }
 
     /**
      * Constructor con dependencias inyectables.
      *
      * <p>La inyección del {@link Clock} permite probar el bloqueo temporal sin
-     * esperar quince minutos reales.</p>
+     * esperar quince minutos reales. Las operaciones compuestas se ejecutan sin
+     * una conexión propia: para probar la atomicidad real se usa el constructor
+     * que recibe una {@link Transaccion} JDBC.</p>
      */
     public ServicioUsuarios(EmpleadoDao empleadoDao, AreaDao areaDao, TurnoDao turnoDao,
             ServicioAuditoria auditoria, Clock reloj) {
         this(empleadoDao, areaDao, turnoDao, auditoria,
-                new ControlIntentosLogin(Objects.requireNonNull(reloj, "reloj")));
+                new ControlIntentosLogin(Objects.requireNonNull(reloj, "reloj")),
+                Transaccion.directa());
+    }
+
+    /**
+     * Constructor con dependencias inyectables y frontera transaccional.
+     *
+     * <p>Se usa en las pruebas de integración H2 para ejercitar la misma
+     * transacción que en producción sin abrir la interfaz Swing.</p>
+     */
+    public ServicioUsuarios(EmpleadoDao empleadoDao, AreaDao areaDao, TurnoDao turnoDao,
+            ServicioAuditoria auditoria, Clock reloj, Transaccion transaccion) {
+        this(empleadoDao, areaDao, turnoDao, auditoria,
+                new ControlIntentosLogin(Objects.requireNonNull(reloj, "reloj")),
+                transaccion);
     }
 
     private ServicioUsuarios(EmpleadoDao empleadoDao, AreaDao areaDao, TurnoDao turnoDao,
-            ServicioAuditoria auditoria, ControlIntentosLogin intentos) {
+            ServicioAuditoria auditoria, ControlIntentosLogin intentos,
+            Transaccion transaccion) {
         this.empleadoDao = Objects.requireNonNull(empleadoDao, "empleadoDao");
         this.areaDao = Objects.requireNonNull(areaDao, "areaDao");
         this.turnoDao = Objects.requireNonNull(turnoDao, "turnoDao");
         this.auditoria = Objects.requireNonNull(auditoria, "auditoria");
         this.intentos = Objects.requireNonNull(intentos, "intentos");
+        this.transaccion = Objects.requireNonNull(transaccion, "transaccion");
     }
 
     /**
@@ -132,14 +162,47 @@ public class ServicioUsuarios {
             throw new ExcepcionNegocio(MENSAJE_AUTENTICACION_GENERICO);
         }
 
+        boolean hashMigrado = false;
         if (empleado.getClave().matches("[a-fA-F0-9]{64}")) {
-            String nuevoHash = PasswordUtil.hash(clave);
-            empleadoDao.actualizarClave(empleado.getIdEmpleado(), nuevoHash);
-            empleado.setClave(nuevoHash);
+            hashMigrado = migrarHashHeredado(empleado, clave, correoNormalizado);
         }
         intentos.registrarExito(correoNormalizado);
-        auditoria.loginExitoso(correoNormalizado, empleado.getRol());
+        if (!hashMigrado) {
+            // En la migración el evento se registró dentro de la transacción,
+            // junto con el hash nuevo; acá solo queda el login sin migración.
+            auditoria.loginExitoso(correoNormalizado, empleado.getRol());
+        }
         return empleado;
+    }
+
+    /**
+     * Migra un hash SHA-256 heredado a PBKDF2 en una transacción que también
+     * inserta el evento de auditoría.
+     *
+     * <p>Si cualquiera de las dos escrituras falla se revierte la transacción y
+     * se conserva el hash heredado: el usuario puede volver a autenticarse y la
+     * migración se reintenta en el próximo login. La auditoría sigue siendo de
+     * mejor esfuerzo fuera de la transacción, pero acá el hash y su evento no
+     * pueden quedar desalineados.</p>
+     *
+     * @return {@code true} si la migración se confirmó
+     */
+    private boolean migrarHashHeredado(Empleado empleado, String clave, String correo) {
+        String nuevoHash = PasswordUtil.hash(clave);
+        try {
+            transaccion.ejecutar(() -> {
+                empleadoDao.actualizarClave(empleado.getIdEmpleado(), nuevoHash);
+                auditoria.loginExitoso(correo, empleado.getRol());
+                return null;
+            });
+            empleado.setClave(nuevoHash);
+            return true;
+        } catch (RuntimeException e) {
+            LOG.warn("No se pudo migrar el hash heredado de '{}'; se conserva el anterior: {}",
+                    correo, e.getMessage());
+            LOG.debug("Detalle del fallo de migración de hash", e);
+            return false;
+        }
     }
 
     /** GU-01: alta sin actor explícito (compatibilidad). */
@@ -152,7 +215,10 @@ public class ServicioUsuarios {
         validarDatos(empleado, clavePlano, true);
         empleado.setClave(PasswordUtil.hash(clavePlano));
         empleado.setActivo(true);
-        empleadoDao.crear(empleado);
+        transaccion.ejecutar(() -> {
+            empleadoDao.crear(empleado);
+            return null;
+        });
         auditoria.empleadoCreado(actor(actor), empleado);
     }
 
@@ -176,11 +242,18 @@ public class ServicioUsuarios {
         List<Empleado> todos = Objects.requireNonNullElse(empleadoDao.listarTodos(), List.of());
         Empleado actual = buscarEmpleado(todos, empleado.getIdEmpleado());
         validarCambioDeRolYEstado(todos, actual, empleado, actor);
-        empleadoDao.modificar(empleado);
-        if (claveNuevaOpcional != null && !claveNuevaOpcional.isBlank()) {
-            empleadoDao.actualizarClave(empleado.getIdEmpleado(),
-                    PasswordUtil.hash(claveNuevaOpcional));
-        }
+        String hashNuevo = claveNuevaOpcional == null || claveNuevaOpcional.isBlank()
+                ? null
+                : PasswordUtil.hash(claveNuevaOpcional);
+        // La ficha y la clave nueva son una sola operación: si falla la
+        // segunda escritura, el UPDATE de la ficha también se revierte.
+        transaccion.ejecutar(() -> {
+            empleadoDao.modificar(empleado);
+            if (hashNuevo != null) {
+                empleadoDao.actualizarClave(empleado.getIdEmpleado(), hashNuevo);
+            }
+            return null;
+        });
         auditarModificacion(actor(actor), actual, empleado);
     }
 
