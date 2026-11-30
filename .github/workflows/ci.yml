@@ -48,7 +48,7 @@ jobs:
         # JaCoCo solo crea target/site/jacoco cuando hay datos de ejecución.
         # Con pruebas JUnit el informe se publica; sin pruebas aún no existe.
         if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: jacoco-java-${{ matrix.java }}
           path: target/site/jacoco/
@@ -57,7 +57,7 @@ jobs:
 
       - name: Subir jar ejecutable
         if: matrix.java == '21'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: asistencia-fat-jar
           path: target/asistencia-*-jar-with-dependencies.jar
