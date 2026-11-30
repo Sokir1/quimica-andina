@@ -323,6 +323,9 @@ final class DialogoEmpleado extends JDialog {
             }
             return;
         }
+        if (!confirmarDesactivacionSiCorresponde()) {
+            return;
+        }
         Empleado empleado = construirEmpleado();
         String clave = new String(campoClave.getPassword());
         guardando = true;
@@ -349,6 +352,26 @@ final class DialogoEmpleado extends JDialog {
             mensaje = ErroresUI.mensaje(causa);
         }
         banner.mostrar(PanelMensaje.Tipo.ERROR, Textos.t("dialogo.error.titulo"), mensaje);
+    }
+
+    /**
+     * Desmarcar "Activo" en una edición es una baja lógica: se pide
+     * confirmación explícita y, si se cancela, la casilla vuelve a su estado
+     * anterior para no dejar el formulario ambiguo.
+     */
+    private boolean confirmarDesactivacionSiCorresponde() {
+        if (creacion || original == null || !original.isActivo() || chequeoActivo.isSelected()) {
+            return true;
+        }
+        boolean confirmado = Dialogos.confirmar(this,
+                Textos.t("dialogo.empleado.confirmarDesactivar.titulo"),
+                Textos.t("dialogo.empleado.confirmarDesactivar", original.getNombreCompleto()),
+                Textos.t("admin.empleados.desactivar"),
+                Textos.t("comun.cancelar"), true);
+        if (!confirmado) {
+            chequeoActivo.setSelected(true);
+        }
+        return confirmado;
     }
 
     private boolean validar() {
