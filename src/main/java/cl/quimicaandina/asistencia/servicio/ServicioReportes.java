@@ -2,6 +2,8 @@ package cl.quimicaandina.asistencia.servicio;
 
 import cl.quimicaandina.asistencia.dao.RegistroDao;
 import cl.quimicaandina.asistencia.dao.RegistroDaoJdbc;
+import cl.quimicaandina.asistencia.dao.Transaccion;
+import cl.quimicaandina.asistencia.dao.TransaccionJdbc;
 import cl.quimicaandina.asistencia.modelo.ResultadoTabla;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
@@ -22,6 +24,10 @@ import java.util.Objects;
  * salida sin marcar solo se cuenta cuando existe un registro de entrada para
  * ese empleado y falta la salida. Un empleado sin registros ya no se confunde
  * con un olvido de salida.</p>
+ *
+ * <p>El resumen se calcula en dos consultas (días con registro y métricas por
+ * empleado) que ahora comparten una transacción de solo lectura: el
+ * denominador y las filas salen del mismo snapshot.</p>
  */
 public final class ServicioReportes {
 
@@ -92,15 +98,25 @@ public final class ServicioReportes {
             + "ORDER BY porcentaje_asistencia ASC, empleado";
 
     private final RegistroDao registroDao;
+    private final Transaccion transaccion;
 
     /** Constructor de producción; la vista usa este. */
     public ServicioReportes() {
-        this(new RegistroDaoJdbc());
+        this(new RegistroDaoJdbc(), new TransaccionJdbc());
     }
 
     /** Constructor para pruebas; permite reemplazar el DAO por un doble. */
     public ServicioReportes(RegistroDao registroDao) {
+        this(registroDao, Transaccion.directa());
+    }
+
+    /**
+     * Constructor para pruebas de integración que necesitan la transacción real
+     * de lectura (misma conexión y mismo snapshot para el resumen).
+     */
+    public ServicioReportes(RegistroDao registroDao, Transaccion transaccion) {
         this.registroDao = Objects.requireNonNull(registroDao, "registroDao");
+        this.transaccion = Objects.requireNonNull(transaccion, "transaccion");
     }
 
     // ------------------------------------------------------------------
@@ -165,17 +181,23 @@ public final class ServicioReportes {
     /**
      * Resumen por trabajador activo. El porcentaje usa como denominador los
      * días con algún registro dentro del período, igual que la vista histórica.
+     *
+     * <p>El conteo de días y las métricas por empleado se leen en una única
+     * transacción de solo lectura para que el porcentaje use el mismo snapshot
+     * que las filas.</p>
      */
     public ReporteTabla<ResumenEmpleado> resumen(LocalDate desde, LocalDate hasta) {
         validarRango(desde, hasta);
-        int diasConRegistro = contarDiasConRegistro(desde, hasta);
-        List<Object> parametros = new ArrayList<>();
-        parametros.add(diasConRegistro);
-        parametros.addAll(parametrosFecha(desde, hasta));
-        ResultadoTabla resultado = registroDao.consultaTabla(
-                SQL_RESUMEN + filtroFecha("r.fecha", desde, hasta) + SQL_RESUMEN_CIERRE,
-                parametros);
-        return new ReporteTabla<>(ResumenEmpleado.columnas(), mapearResumen(resultado));
+        return transaccion.ejecutarLectura(() -> {
+            int diasConRegistro = contarDiasConRegistro(desde, hasta);
+            List<Object> parametros = new ArrayList<>();
+            parametros.add(diasConRegistro);
+            parametros.addAll(parametrosFecha(desde, hasta));
+            ResultadoTabla resultado = registroDao.consultaTabla(
+                    SQL_RESUMEN + filtroFecha("r.fecha", desde, hasta) + SQL_RESUMEN_CIERRE,
+                    parametros);
+            return new ReporteTabla<>(ResumenEmpleado.columnas(), mapearResumen(resultado));
+        });
     }
 
     /** Marcaciones del período; si no hay rango, devuelve toda la historia. */

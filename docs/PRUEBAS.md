@@ -44,9 +44,11 @@ requiere Docker.
 
 La suite `MariaDbAsistenciaIT` suma 7 pruebas de integración real con
 Testcontainers y MariaDB 11.4 (Flyway V1..V6, DAO, vistas y restricciones). El
-perfil `integration` la ejecuta en un fork de Failsafe, en una JVM aparte, porque
-`Conexion` fija su URL al cargar la clase. Sin Docker la clase se omite
-(`@Testcontainers(disabledWithoutDocker = true)`) y el perfil ejecuta 168 pruebas.
+perfil `integration` la ejecuta en un fork de Failsafe, en una JVM aparte, para
+aislar el contenedor y no compartir el pool estático con las pruebas H2;
+`Conexion` resuelve `db.*` al crear el pool, no al cargar la clase. Sin Docker
+la clase se omite (`@Testcontainers(disabledWithoutDocker = true)`) y el perfil
+ejecuta 168 pruebas.
 
 ## `ServicioAsistenciaTest`
 
@@ -203,7 +205,7 @@ que usan el DAO, los reportes y la auditoría (`area`, `turno`, `empleado`,
 
 | Caso | Qué comprueba |
 | --- | --- |
-| Conexión | `Conexion.URL` apunta a la base H2 de prueba |
+| Conexión | La URL efectiva de `Conexion` apunta a la base H2 de prueba |
 | Inserción y consulta | `insertarEntrada` y `buscarPorEmpleadoYFecha` conservan `LocalDate`, `LocalTime`, estados y `null` de salida |
 | Salida | `registrarSalida` completa el registro sin alterar la entrada |
 | Búsqueda negativa | Otro empleado u otra fecha devuelven `null` |

@@ -27,9 +27,10 @@ import org.junit.jupiter.api.Test;
  *
  * <p>Se ejecutan con el perfil {@code integration} porque quedan excluidas del
  * ciclo corto: {@code .\mvnw.cmd test -Pintegration}. No necesitan MariaDB ni
- * Docker. {@link Conexion} se configura con propiedades del sistema que se
- * fijan antes de que la clase se cargue, de modo que el DAO real abre
- * conexiones contra la misma base H2 en memoria.</p>
+ * Docker. {@link Conexion} resuelve las propiedades del sistema al crear el
+ * pool; {@link H2TestDb} las fija en su bloque estático, antes de la primera
+ * conexión, de modo que el DAO real abre conexiones contra la misma base H2 en
+ * memoria.</p>
  */
 @Tag("integration")
 @DisplayName("RegistroDaoJdbc contra H2 en modo MySQL")
@@ -61,8 +62,8 @@ class RegistroDaoJdbcTest {
     @Test
     @DisplayName("La conexion del DAO apunta a la base H2 de prueba")
     void conexion_apunta_a_la_base_h2() {
-        assertThat(Conexion.URL).isEqualTo(H2TestDb.URL);
-        assertThat(Conexion.USUARIO).isEqualTo("sa");
+        assertThat(Conexion.url()).isEqualTo(H2TestDb.URL);
+        assertThat(Conexion.usuario()).isEqualTo("sa");
     }
 
     @Test

@@ -45,11 +45,11 @@ import org.testcontainers.junit.jupiter.Testcontainers;
  *
  * <p>Está etiquetada como {@code integration} y queda excluida del ciclo corto;
  * el perfil {@code integration} la ejecuta con Failsafe en una JVM aparte
- * ({@code ./mvnw verify -Pintegration}), porque {@link Conexion} fija la URL al
- * cargar la clase. Si no hay Docker disponible, Testcontainers omite la clase en
- * lugar de fallar. Las propiedades {@code db.*} se fijan antes de que
- * {@link Conexion} cargue sus constantes estáticas, igual que hace la prueba de
- * H2.</p>
+ * ({@code ./mvnw verify -Pintegration}), para aislar el contenedor del pool
+ * estático que comparten las pruebas H2. Si no hay Docker disponible,
+ * Testcontainers omite la clase en lugar de fallar. Las propiedades {@code db.*}
+ * se fijan antes de la primera conexión: {@link Conexion} las resuelve al crear
+ * el pool, no al cargar la clase.</p>
  */
 @Tag("integration")
 @Testcontainers(disabledWithoutDocker = true)
@@ -86,11 +86,13 @@ class MariaDbAsistenciaIT {
 
     @BeforeAll
     static void migrarContenedorYConfigurarConexion() {
-        // Se fijan antes de que Conexion se inicialice: sus constantes se leen
-        // al cargar la clase y apuntan al contenedor recién arrancado.
+        // Se fijan antes de la primera conexión: el pool resuelve db.* al
+        // crearse, no al cargar la clase, y apunta al contenedor recién
+        // arrancado.
         System.setProperty("db.url", MARIADB.getJdbcUrl());
         System.setProperty("db.user", MARIADB.getUsername());
         System.setProperty("db.password", MARIADB.getPassword());
+        Conexion.cerrar();
 
         MigrateResult resultado = flyway().migrate();
         migracionesAplicadas = resultado.migrationsExecuted;
@@ -126,8 +128,8 @@ class MariaDbAsistenciaIT {
     @DisplayName("Flyway aplica V1..V6 sobre MariaDB 11.4 y siembra los datos demo")
     void flyway_aplica_v1_a_v6_y_siembra_los_datos_demo() throws SQLException {
         assertThat(MARIADB.isRunning()).isTrue();
-        assertThat(Conexion.URL).isEqualTo(MARIADB.getJdbcUrl());
-        assertThat(Conexion.USUARIO).isEqualTo("asistencia");
+        assertThat(Conexion.url()).isEqualTo(MARIADB.getJdbcUrl());
+        assertThat(Conexion.usuario()).isEqualTo("asistencia");
 
         assertThat(migracionesAplicadas).isEqualTo(6);
         assertThat(versionesAplicadas()).containsExactly("1", "2", "3", "4", "5", "6");

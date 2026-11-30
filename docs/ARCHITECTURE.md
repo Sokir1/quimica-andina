@@ -353,7 +353,7 @@ La salida anterior o igual a la entrada también bloquea, aunque no tenga un có
 | 11 | ~~**Cobertura de UI e integración**~~ **Resuelta** | Pruebas de componentes en modo headless (`TareasUI`, `VistaLogin`, `VistaTrabajador`, `VistaAdmin`, `DialogoEmpleado`, `BadgeEstado`, `ExportadorCsv`, `PanelMensaje`), `ArchitectureRulesTest` y `PasswordSecurityTest`; `MariaDbAsistenciaIT` aplica Flyway V1..V6 y ejercita los DAO contra MariaDB 11.4 real con Testcontainers en un job de CI dedicado. | Implementado. |
 | 12 | **Nomenclatura** | Tablas singulares en español frente a “usuarios”, “áreas” y “registros” del caso. | Documentar el mapeo; renombrar solo con migración. |
 | 13 | ~~**Estado activo no persistido al modificar**~~ **Resuelto** | `EmpleadoDaoJdbc.modificar` ya incluye `activo` en el `UPDATE` y `ServicioUsuarios` expone activar y desactivar. | Implementado; la prueba H2 verifica desactivación y reactivación. |
-| 14 | ~~**URL por defecto heredada**~~ **Resuelto** | `Conexion.URL` usa `jdbc:mariadb://localhost:3306/sistema_asistencia` por defecto. | Implementado; el esquema y el driver MariaDB quedan alineados. |
+| 14 | ~~**URL por defecto heredada**~~ **Resuelto** | `Conexion` usa `jdbc:mariadb://localhost:3306/sistema_asistencia` por defecto. | Implementado; el esquema y el driver MariaDB quedan alineados. |
 
 **Verificación actual (Wave 2):** `.\mvnw.cmd -B clean verify` ejecuta **147 pruebas**
 del ciclo corto (unitarias, H2 y UI headless) y empaqueta el fat jar con JaCoCo y

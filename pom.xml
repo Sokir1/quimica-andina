@@ -269,10 +269,10 @@
                 <plugins>
                     <!--
                         La suite MariaDB 11.4 (MariaDbAsistenciaIT) se ejecuta en
-                        una JVM aparte: Conexion lee db.url una sola vez al cargar
-                        la clase, así que no puede compartir fork con las pruebas
-                        H2. Failsafe la corre en el ciclo verify dentro del perfil
-                        y la omite cuando no hay Docker (@Testcontainers).
+                        una JVM aparte: comparte el pool estático de Conexion con
+                        las pruebas H2 y el contenedor conoce su URL recién al
+                        arrancar. Failsafe la corre en el ciclo verify dentro del
+                        perfil y la omite cuando no hay Docker (@Testcontainers).
                     -->
                     <plugin>
                         <groupId>org.apache.maven.plugins</groupId>

@@ -394,7 +394,7 @@ $env:DB_PASSWORD = '<la misma MARIADB_PASSWORD de .env>'
 .\scripts\run.ps1
 ```
 
-> `Conexion.URL` usa por defecto
+> La URL por defecto de `Conexion` es
 > `jdbc:mariadb://localhost:3306/sistema_asistencia`. Con Docker hay que definir
 > `DB_URL` para apuntar al 3307; sin esa variable la aplicación intentaría el
 > 3306.
