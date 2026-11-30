@@ -2,7 +2,7 @@ package cl.quimicaandina.asistencia.servicio;
 
 import cl.quimicaandina.asistencia.dao.RegistroDao;
 import cl.quimicaandina.asistencia.dao.RegistroDaoJdbc;
-import cl.quimicaandina.asistencia.dao.ResultadoTabla;
+import cl.quimicaandina.asistencia.modelo.ResultadoTabla;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.LocalTime;

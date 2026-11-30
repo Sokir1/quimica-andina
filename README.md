@@ -202,8 +202,8 @@ Las pruebas de componentes cubren los paneles, los badges, el exportador CSV, el
 | --- | --- |
 | `pom.xml`, `mvnw.cmd` | Build Maven con Java 21, fat jar ejecutable y perfiles de prueba. |
 | `src/main/java/cl/quimicaandina/asistencia/Principal.java` | Punto de entrada: configura el Look and Feel y abre el login. |
-| `src/main/java/.../modelo/` | `Area`, `Empleado`, `Turno`, `Feriado`, `EventoAuditoria` y `RegistroAsistencia`. |
-| `src/main/java/.../dao/` | Interfaces DAO (incluidas `FeriadoDao` y `AuditoriaDao`), implementaciones JDBC, `Conexion` y `ResultadoTabla`. |
+| `src/main/java/.../modelo/` | `Area`, `Empleado`, `Turno`, `Feriado`, `EventoAuditoria`, `RegistroAsistencia` y `ResultadoTabla`. |
+| `src/main/java/.../dao/` | Interfaces DAO (incluidas `FeriadoDao` y `AuditoriaDao`), implementaciones JDBC y `Conexion`. |
 | `src/main/java/.../servicio/` | `ServicioAsistencia` (reglas V1–V6, turnos y feriados), `ServicioUsuarios`, `ServicioReportes`, `ServicioAuditoria`, `ControlIntentosLogin` y `ExcepcionNegocio`. |
 | `src/main/java/.../ui/` | Ventanas Swing de login, administración y trabajador, `TareasUI`, estilos y capturas headless. |
 | `src/main/java/.../util/` | `PasswordUtil` (PBKDF2) y `HashUtil` (SHA-256 heredado). |

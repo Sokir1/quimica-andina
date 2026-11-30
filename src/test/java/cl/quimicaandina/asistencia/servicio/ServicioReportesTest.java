@@ -11,7 +11,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import cl.quimicaandina.asistencia.dao.RegistroDao;
-import cl.quimicaandina.asistencia.dao.ResultadoTabla;
+import cl.quimicaandina.asistencia.modelo.ResultadoTabla;
 import cl.quimicaandina.asistencia.servicio.ServicioReportes.Atraso;
 import cl.quimicaandina.asistencia.servicio.ServicioReportes.Inasistencia;
 import cl.quimicaandina.asistencia.servicio.ServicioReportes.RegistroDia;

@@ -295,8 +295,8 @@ The test strategy is documented in [docs/PRUEBAS.md](docs/PRUEBAS.md).
 | ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
 | `pom.xml`, `mvnw`                                          | Maven build for Java 21, executable fat jar and test profiles.                                    |
 | `src/main/java/cl/quimicaandina/asistencia/Principal.java` | Entry point: runs migrations, configures the look and feel and opens sign-in.                     |
-| `src/main/java/.../modelo/`                                | `Area`, `Empleado`, `Turno`, `Feriado`, `EventoAuditoria` and `RegistroAsistencia`.                |
-| `src/main/java/.../dao/`                                   | DAO interfaces (including `FeriadoDao` and `AuditoriaDao`), JDBC implementations, `Conexion` and `ResultadoTabla`. |
+| `src/main/java/.../modelo/`                                | `Area`, `Empleado`, `Turno`, `Feriado`, `EventoAuditoria`, `RegistroAsistencia` and `ResultadoTabla`. |
+| `src/main/java/.../dao/`                                   | DAO interfaces (including `FeriadoDao` and `AuditoriaDao`), JDBC implementations and `Conexion`. |
 | `src/main/java/.../servicio/`                              | `ServicioAsistencia` (rules V1–V6, shifts and holidays), `ServicioUsuarios`, `ServicioReportes`, `ServicioAuditoria`, `ControlIntentosLogin` and `ExcepcionNegocio`. |
 | `src/main/java/.../ui/`                                    | Swing sign-in, administration and employee windows, `TareasUI`, design system and headless captures. |
 | `src/main/java/.../util/`                                  | `PasswordUtil` (PBKDF2) and `HashUtil` (legacy SHA-256).                                          |
