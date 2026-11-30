@@ -3,10 +3,12 @@ package cl.quimicaandina.asistencia.servicio;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatNullPointerException;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -14,6 +16,8 @@ import static org.mockito.Mockito.when;
 
 import cl.quimicaandina.asistencia.dao.RegistroDao;
 import cl.quimicaandina.asistencia.modelo.RegistroAsistencia;
+import cl.quimicaandina.asistencia.ui.ErroresUI;
+import cl.quimicaandina.asistencia.ui.Textos;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
@@ -66,6 +70,22 @@ class ServicioAsistenciaTest {
 
         verify(registroDao, never())
                 .insertarEntrada(anyInt(), any(LocalDate.class), any(LocalTime.class), anyString());
+    }
+
+    @Test
+    @DisplayName("V1 concurrente: el duplicado detectado por el DAO se muestra como error de negocio")
+    void entrada_concurrente_muestra_el_error_de_negocio_y_no_el_de_conexion() {
+        when(registroDao.buscarPorEmpleadoYFecha(7, LUNES)).thenReturn(null);
+        doThrow(new ExcepcionNegocio("Ya existe un registro de entrada para hoy (" + LUNES
+                + "). No se puede registrar una segunda entrada."))
+                .when(registroDao).insertarEntrada(7, LUNES, LocalTime.of(9, 5), "PUNTUAL");
+
+        Throwable error = catchThrowable(() -> servicio.marcarEntrada(7, LUNES.atTime(9, 5)));
+
+        assertThat(error).isInstanceOf(ExcepcionNegocio.class);
+        String mensaje = ErroresUI.mensaje(error);
+        assertThat(mensaje).contains("Ya existe un registro de entrada para hoy");
+        assertThat(mensaje).isNotEqualTo(Textos.t("comun.error.conexion"));
     }
 
     // ------------------------------------------------------------------

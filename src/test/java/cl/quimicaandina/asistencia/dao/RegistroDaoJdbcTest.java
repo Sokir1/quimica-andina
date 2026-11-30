@@ -131,13 +131,14 @@ class RegistroDaoJdbcTest {
     }
 
     @Test
-    @DisplayName("Dos entradas el mismo dia violan la restriccion UNIQUE de la base")
+    @DisplayName("Dos entradas el mismo dia se traducen a un error de negocio")
     void insertar_dos_entradas_el_mismo_dia_falla() {
         dao.insertarEntrada(1, LUNES, LocalTime.of(9, 0, 0), "PUNTUAL");
 
         assertThatThrownBy(() -> dao.insertarEntrada(1, LUNES, LocalTime.of(9, 5, 0), "PUNTUAL"))
-                .isInstanceOf(RuntimeException.class)
-                .hasMessageContaining("Error al registrar la entrada");
+                .isInstanceOf(ExcepcionNegocio.class)
+                .hasMessageContaining("Ya existe un registro de entrada para hoy")
+                .hasCauseInstanceOf(SQLException.class);
     }
 
     @Test

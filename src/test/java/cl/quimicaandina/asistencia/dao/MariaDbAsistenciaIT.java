@@ -350,8 +350,8 @@ class MariaDbAsistenciaIT {
 
         assertThatThrownBy(() ->
                 registroDao.insertarEntrada(2, LUNES, LocalTime.of(9, 5), "PUNTUAL"))
-                .isInstanceOf(RuntimeException.class)
-                .hasMessageContaining("Error al registrar la entrada")
+                .isInstanceOf(ExcepcionNegocio.class)
+                .hasMessageContaining("Ya existe un registro de entrada para hoy")
                 .hasRootCauseInstanceOf(SQLException.class)
                 .rootCause()
                 .hasMessageContaining("Duplicate entry");
