@@ -55,6 +55,14 @@ public class RegistroDaoJdbc implements RegistroDao {
             sentencia.setString(4, estadoEntrada);
             sentencia.executeUpdate();
         } catch (SQLException e) {
+            if (esViolacionDeIntegridad(e)) {
+                // La comprobacion previa del servicio no cubre la carrera entre
+                // dos marcaciones concurrentes: el UNIQUE de la base es la
+                // ultima barrera y su error tambien es de negocio.
+                throw new cl.quimicaandina.asistencia.servicio.ExcepcionNegocio(
+                        "Ya existe un registro de entrada para hoy (" + fecha
+                                + "). No se puede registrar una segunda entrada.", e);
+            }
             throw new RuntimeException("Error al registrar la entrada: " + e.getMessage(), e);
         }
     }
@@ -127,6 +135,12 @@ public class RegistroDaoJdbc implements RegistroDao {
             filas.add(fila);
         }
         return new ResultadoTabla(columnas, filas);
+    }
+
+    /** Indica si el estado SQL corresponde a una violacion de integridad (23xxx). */
+    private static boolean esViolacionDeIntegridad(SQLException e) {
+        String estado = e.getSQLState();
+        return estado != null && estado.startsWith("23");
     }
 
     @Override

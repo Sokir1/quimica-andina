@@ -1,8 +1,10 @@
 package cl.quimicaandina.asistencia.dao;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import cl.quimicaandina.asistencia.modelo.Empleado;
+import cl.quimicaandina.asistencia.servicio.ExcepcionNegocio;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.sql.Statement;
@@ -130,5 +132,42 @@ class EmpleadoDaoJdbcTest {
         assertThat(empleados).hasSize(1);
         assertThat(empleados.get(0).getNombreArea()).isEqualTo("Ventas");
         assertThat(empleados.get(0).getNombreTurno()).isEqualTo("Mañana estándar");
+    }
+
+    @Test
+    @DisplayName("crear con RUN duplicado se traduce a un error de negocio")
+    void crear_con_run_duplicado_falla_como_error_de_negocio() {
+        Empleado duplicado = new Empleado();
+        duplicado.setRun("90.000.001-4");
+        duplicado.setNombres("Otra");
+        duplicado.setApellidos("Persona");
+        duplicado.setCorreo("otra@empresa.cl");
+        duplicado.setClave("hash-demo");
+        duplicado.setIdArea(1);
+        duplicado.setIdTurno(1);
+        duplicado.setRol("EMPLEADO");
+        duplicado.setActivo(true);
+
+        assertThatThrownBy(() -> dao.crear(duplicado))
+                .isInstanceOf(ExcepcionNegocio.class)
+                .hasMessageContaining("El correo o RUN ya está registrado")
+                .hasCauseInstanceOf(SQLException.class);
+    }
+
+    @Test
+    @DisplayName("modificar con correo duplicado se traduce a un error de negocio")
+    void modificar_con_correo_duplicado_falla_como_error_de_negocio() throws SQLException {
+        try (Connection conexion = fuente.getConnection();
+             Statement sentencia = conexion.createStatement()) {
+            sentencia.execute("INSERT INTO empleado (id_empleado, run, nombres, apellidos, correo) "
+                    + "VALUES (2, '90.000.002-2', 'Luis', 'Soto', 'luis@empresa.cl')");
+        }
+        Empleado empleado = dao.buscarPorCorreo("ana@empresa.cl");
+        empleado.setCorreo("luis@empresa.cl");
+
+        assertThatThrownBy(() -> dao.modificar(empleado))
+                .isInstanceOf(ExcepcionNegocio.class)
+                .hasMessageContaining("El correo o RUN ya está registrado")
+                .hasCauseInstanceOf(SQLException.class);
     }
 }
