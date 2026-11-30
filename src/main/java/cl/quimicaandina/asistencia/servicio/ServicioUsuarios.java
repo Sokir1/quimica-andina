@@ -24,6 +24,10 @@ import java.util.regex.Pattern;
  * de credenciales, bloqueo temporal tras cinco intentos fallidos y clave
  * mínima de ocho caracteres en altas y cambios. Los hashes PBKDF2 y los
  * SHA-256 heredados se siguen verificando con {@link PasswordUtil}.</p>
+ *
+ * <p>Las mutaciones de cuentas respetan dos guardas de administración: nunca
+ * se puede dejar al sistema sin administradores activos y un administrador no
+ * puede quitarse su propio rol ni desactivar su propia cuenta.</p>
  */
 public class ServicioUsuarios {
 
@@ -37,6 +41,22 @@ public class ServicioUsuarios {
 
     /** Política mínima para claves nuevas o cambiadas. */
     public static final int LARGO_MINIMO_CLAVE = 8;
+
+    /** Rol que administra el sistema; nunca puede quedar sin cuentas activas. */
+    public static final String ROL_ADMINISTRADOR = "ADMINISTRADOR";
+
+    /** La operación dejaría al sistema sin administradores activos. */
+    public static final String MENSAJE_ULTIMO_ADMINISTRADOR =
+            "Esta operación dejaría al sistema sin administradores activos. "
+            + "No se puede desactivar ni degradar al último administrador.";
+
+    /** Un administrador no puede desactivar su propia cuenta. */
+    public static final String MENSAJE_AUTO_DESACTIVACION =
+            "No podés desactivar tu propia cuenta desde esta sesión.";
+
+    /** Un administrador no puede quitarse su propio rol. */
+    public static final String MENSAJE_AUTO_DEGRADACION =
+            "No podés quitarte el rol de administrador a vos mismo.";
 
     private static final Pattern PATRON_CORREO =
             Pattern.compile("^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$");
@@ -153,12 +173,15 @@ public class ServicioUsuarios {
             throw new ExcepcionNegocio("Debe seleccionar un trabajador de la tabla para modificar.");
         }
         validarDatos(empleado, claveNuevaOpcional, false);
+        List<Empleado> todos = Objects.requireNonNullElse(empleadoDao.listarTodos(), List.of());
+        Empleado actual = buscarEmpleado(todos, empleado.getIdEmpleado());
+        validarCambioDeRolYEstado(todos, actual, empleado, actor);
         empleadoDao.modificar(empleado);
         if (claveNuevaOpcional != null && !claveNuevaOpcional.isBlank()) {
             empleadoDao.actualizarClave(empleado.getIdEmpleado(),
                     PasswordUtil.hash(claveNuevaOpcional));
         }
-        auditoria.empleadoModificado(actor(actor), empleado);
+        auditarModificacion(actor(actor), actual, empleado);
     }
 
     /** GU-03: borrado lógico sin actor explícito (compatibilidad). */
@@ -168,18 +191,125 @@ public class ServicioUsuarios {
 
     /** GU-03: borrado lógico (activo=0); jamás elimina filas físicamente. */
     public void eliminarEmpleado(int idEmpleado, String actor) {
+        String actorNormalizado = actor(actor);
+        List<Empleado> todos = Objects.requireNonNullElse(empleadoDao.listarTodos(), List.of());
+        Empleado actual = buscarEmpleado(todos, idEmpleado);
+        validarDesactivacion(todos, actual, actorNormalizado);
         empleadoDao.cambiarActivo(idEmpleado, false);
-        auditoria.empleadoDesactivado(actor(actor), idEmpleado, null);
+        auditoria.empleadoDesactivado(actorNormalizado, idEmpleado,
+                actual == null ? null : actual.getCorreo());
     }
 
-    /** Reactiva una cuenta desactivada sin tocar sus datos ni su historial. */
+    /**
+     * Reactiva una cuenta desactivada sin tocar sus datos ni su historial.
+     *
+     * <p>La reactivación deja un evento de auditoría. La versión sin actor se
+     * conserva por compatibilidad y registra al actor {@code sistema}.</p>
+     */
     public void activarEmpleado(int idEmpleado) {
+        activarEmpleado(idEmpleado, ACTOR_SISTEMA);
+    }
+
+    /** Reactiva una cuenta y audita quién lo hizo. */
+    public void activarEmpleado(int idEmpleado, String actor) {
         empleadoDao.cambiarActivo(idEmpleado, true);
+        auditoria.empleadoReactivado(actor(actor), idEmpleado, null);
     }
 
     /** Desactiva una cuenta conservando la fila y el historial (borrado lógico). */
     public void desactivarEmpleado(int idEmpleado) {
         eliminarEmpleado(idEmpleado);
+    }
+
+    /** Desactiva una cuenta indicando el actor responsable. */
+    public void desactivarEmpleado(int idEmpleado, String actor) {
+        eliminarEmpleado(idEmpleado, actor);
+    }
+
+    /**
+     * Guarda común de la desactivación: ni la propia cuenta ni el último
+     * administrador activo pueden quedar desactivados.
+     */
+    private void validarDesactivacion(List<Empleado> todos, Empleado actual, String actor) {
+        if (actual == null) {
+            return;
+        }
+        if (esMismoUsuario(actual.getCorreo(), actor)) {
+            throw new ExcepcionNegocio(MENSAJE_AUTO_DESACTIVACION);
+        }
+        if (esAdministradorActivo(actual) && contarAdministradoresActivos(todos) <= 1) {
+            throw new ExcepcionNegocio(MENSAJE_ULTIMO_ADMINISTRADOR);
+        }
+    }
+
+    /**
+     * Valida que una modificación no deje el sistema sin administradores ni
+     * permita que un administrador se degrade a sí mismo.
+     */
+    private void validarCambioDeRolYEstado(List<Empleado> todos, Empleado actual,
+            Empleado modificado, String actor) {
+        if (actual == null) {
+            return;
+        }
+        boolean seDesactiva = actual.isActivo() && !modificado.isActivo();
+        boolean seDegrada = esAdministrador(actual.getRol())
+                && !esAdministrador(modificado.getRol());
+        if (esMismoUsuario(actual.getCorreo(), actor)) {
+            if (seDesactiva) {
+                throw new ExcepcionNegocio(MENSAJE_AUTO_DESACTIVACION);
+            }
+            if (seDegrada) {
+                throw new ExcepcionNegocio(MENSAJE_AUTO_DEGRADACION);
+            }
+        }
+        if (esAdministradorActivo(actual) && !esAdministradorActivo(modificado)
+                && contarAdministradoresActivos(todos) <= 1) {
+            throw new ExcepcionNegocio(MENSAJE_ULTIMO_ADMINISTRADOR);
+        }
+    }
+
+    /**
+     * Mantiene el evento genérico de modificación y agrega el evento específico
+     * cuando el formulario cambia el estado activo de la cuenta.
+     */
+    private void auditarModificacion(String actor, Empleado actual, Empleado modificado) {
+        auditoria.empleadoModificado(actor, modificado);
+        if (actual == null || actual.isActivo() == modificado.isActivo()) {
+            return;
+        }
+        if (modificado.isActivo()) {
+            auditoria.empleadoReactivado(actor, modificado.getIdEmpleado(),
+                    modificado.getCorreo());
+        } else {
+            auditoria.empleadoDesactivado(actor, modificado.getIdEmpleado(),
+                    modificado.getCorreo());
+        }
+    }
+
+    private Empleado buscarEmpleado(List<Empleado> empleados, int idEmpleado) {
+        for (Empleado empleado : empleados) {
+            if (empleado.getIdEmpleado() == idEmpleado) {
+                return empleado;
+            }
+        }
+        return null;
+    }
+
+    private static long contarAdministradoresActivos(List<Empleado> empleados) {
+        return empleados.stream().filter(ServicioUsuarios::esAdministradorActivo).count();
+    }
+
+    private static boolean esAdministradorActivo(Empleado empleado) {
+        return empleado != null && empleado.isActivo() && esAdministrador(empleado.getRol());
+    }
+
+    private static boolean esAdministrador(String rol) {
+        return rol != null && ROL_ADMINISTRADOR.equalsIgnoreCase(rol.trim());
+    }
+
+    private static boolean esMismoUsuario(String correo, String actor) {
+        return correo != null && !correo.isBlank()
+                && normalizarCorreo(correo).equals(normalizarCorreo(actor));
     }
 
     private void registrarFallo(String correo, String motivo) {

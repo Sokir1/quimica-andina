@@ -24,6 +24,7 @@ public class ServicioAuditoria {
     public static final String ACCION_EMPLEADO_CREADO = "EMPLEADO_CREADO";
     public static final String ACCION_EMPLEADO_MODIFICADO = "EMPLEADO_MODIFICADO";
     public static final String ACCION_EMPLEADO_DESACTIVADO = "EMPLEADO_DESACTIVADO";
+    public static final String ACCION_EMPLEADO_REACTIVADO = "EMPLEADO_REACTIVADO";
 
     private static final int MAX_ACTOR = 120;
     private static final int MAX_ACCION = 60;
@@ -81,8 +82,16 @@ public class ServicioAuditoria {
 
     /** Borrado lógico de un trabajador. */
     public void empleadoDesactivado(String actor, int idEmpleado, String correo) {
-        registrar(actor, ACCION_EMPLEADO_DESACTIVADO,
-                "id=" + idEmpleado + "; correo=" + valor(correo));
+        registrar(actor, ACCION_EMPLEADO_DESACTIVADO, detalleEstado(idEmpleado, correo));
+    }
+
+    /** Reactivación de un trabajador previamente desactivado. */
+    public void empleadoReactivado(String actor, int idEmpleado, String correo) {
+        registrar(actor, ACCION_EMPLEADO_REACTIVADO, detalleEstado(idEmpleado, correo));
+    }
+
+    private static String detalleEstado(int idEmpleado, String correo) {
+        return "id=" + idEmpleado + "; correo=" + valor(correo);
     }
 
     private static String detalleEmpleado(Empleado empleado) {

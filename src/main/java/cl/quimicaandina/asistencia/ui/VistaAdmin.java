@@ -541,6 +541,17 @@ final class VistaAdmin extends JPanel {
         if (seleccionado == null) {
             return;
         }
+        if (seleccionado.getIdEmpleado() == administrador.getIdEmpleado()) {
+            mostrarEstado(PanelMensaje.Tipo.ADVERTENCIA,
+                    Textos.t("admin.empleados.noAutoDesactivar"));
+            return;
+        }
+        if (esAdministrador(seleccionado) && seleccionado.isActivo()
+                && administradoresActivos() <= 1) {
+            mostrarEstado(PanelMensaje.Tipo.ADVERTENCIA,
+                    Textos.t("admin.empleados.ultimoAdministrador"));
+            return;
+        }
         boolean confirmado = Dialogos.confirmar(this,
                 Textos.t("admin.empleados.eliminar.titulo"),
                 Textos.t("admin.empleados.confirmarEliminar", seleccionado.getNombreCompleto()),
@@ -558,6 +569,18 @@ final class VistaAdmin extends JPanel {
                 },
                 error -> mostrarEstado(PanelMensaje.Tipo.ERROR, ErroresUI.mensaje(error)),
                 botonEliminar);
+    }
+
+    private boolean esAdministrador(Empleado empleado) {
+        return empleado != null && empleado.getRol() != null
+                && ServicioUsuarios.ROL_ADMINISTRADOR.equalsIgnoreCase(empleado.getRol().trim());
+    }
+
+    private long administradoresActivos() {
+        return empleados.stream()
+                .filter(Empleado::isActivo)
+                .filter(this::esAdministrador)
+                .count();
     }
 
     private void exportarEmpleados() {
