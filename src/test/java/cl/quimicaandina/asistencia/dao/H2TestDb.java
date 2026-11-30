@@ -12,12 +12,15 @@ import org.h2.jdbcx.JdbcDataSource;
 /**
  * Base H2 en memoria compartida por las pruebas de integracion de los DAO.
  *
- * <p>{@link Conexion} lee {@code db.url}, {@code db.user} y {@code db.password}
- * una sola vez, al cargar la clase. Por eso todas las pruebas de integracion
- * deben apuntar a la misma URL: si cada clase usara una base distinta, la
- * primera en cargar {@code Conexion} condicionaria a las demas. El esquema se
- * crea con {@code CREATE TABLE IF NOT EXISTS}, de modo que cada clase puede
- * invocar {@link #inicializarEsquema()} sin importar el orden de ejecucion.</p>
+ * <p>{@link Conexion} resuelve {@code db.url}, {@code db.user} y
+ * {@code db.password} al crear el pool, no al cargar la clase. Por eso todas
+ * las pruebas de integracion deben apuntar a la misma URL: comparten el pool
+ * abierto, y si cada clase usara una base distinta el contenido cambiaria segun
+ * el orden de ejecucion. Cada clase que toca {@code Conexion} cierra el pool en
+ * su {@code @BeforeAll} para que el siguiente se cree con la configuracion
+ * vigente. El esquema se crea con {@code CREATE TABLE IF NOT EXISTS}, de modo
+ * que cada clase puede invocar {@link #inicializarEsquema()} sin importar el
+ * orden de ejecucion.</p>
  */
 final class H2TestDb {
 
@@ -28,8 +31,8 @@ final class H2TestDb {
     static {
         URL = "jdbc:h2:mem:asistencia_integracion;MODE=MySQL;"
                 + "DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1";
-        // Se fijan antes de que Conexion se inicialice (sus constantes se leen
-        // al cargar la clase). H2 acepta el usuario "sa" con clave vacia.
+        // Se fijan antes de la primera conexion al pool: Conexion lee db.*
+        // cuando crea el pool. H2 acepta el usuario "sa" con clave vacia.
         System.setProperty("db.url", URL);
         System.setProperty("db.user", USUARIO);
         System.setProperty("db.password", CLAVE);

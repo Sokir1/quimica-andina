@@ -19,18 +19,20 @@ import org.junit.jupiter.api.Test;
 /**
  * Pruebas del pool Hikari de {@link Conexion} contra H2 en memoria.
  *
- * <p>Comparte la base de {@link H2TestDb} porque {@link Conexion} fija su URL
- * al cargar la clase: así esta prueba puede convivir en la misma JVM con las
- * pruebas H2 de los DAO sin cambiar la configuración global. Solo se necesitan
- * conexiones y {@code SELECT 1}; no se modifican datos.</p>
+ * <p>Comparte la base de {@link H2TestDb} porque todas las pruebas de la misma
+ * JVM deben apuntar a una única URL mientras el pool esté abierto. El pool
+ * resuelve {@code db.url}, {@code db.user} y {@code db.password} al crearse, no
+ * al cargar la clase, así que esta prueba puede convivir con otras clases que
+ * toquen {@link Conexion} en cualquier orden. Solo se necesitan conexiones y
+ * {@code SELECT 1}; no se modifican datos.</p>
  */
 @DisplayName("Conexion: pool Hikari y timeouts")
 class ConexionTest {
 
     @BeforeAll
     static void prepararBaseYConfiguracion() throws IOException, SQLException {
-        // H2TestDb fija db.url/db.user/db.password en su bloque estático, antes
-        // de que Conexion se cargue (sus constantes se leen una sola vez).
+        // H2TestDb fija db.url/db.user/db.password en su bloque estático; el
+        // pool recién creado en el primer getConnection() lee esos valores.
         H2TestDb.inicializarEsquema();
         Conexion.cerrar();
     }
@@ -38,6 +40,28 @@ class ConexionTest {
     @AfterEach
     void cerrarPool() {
         Conexion.cerrar();
+    }
+
+    @Test
+    @DisplayName("El pool se crea con la configuración vigente, no con la de la carga de clase")
+    void el_pool_se_crea_con_la_configuracion_vigente() throws SQLException {
+        String urlAlterna = "jdbc:h2:mem:conexion_config_vigente;MODE=MySQL;"
+                + "DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1";
+        Conexion.cerrar();
+        System.setProperty("db.url", urlAlterna);
+        System.setProperty("db.user", H2TestDb.USUARIO);
+        try {
+            try (Connection conexion = Conexion.getConnection()) {
+                assertThat(conexion.isValid(1)).isTrue();
+            }
+            assertThat(Conexion.fuente().getJdbcUrl())
+                    .as("el pool toma la db.url fijada después de cargar Conexion")
+                    .isEqualTo(urlAlterna);
+        } finally {
+            Conexion.cerrar();
+            System.setProperty("db.url", H2TestDb.URL);
+            System.setProperty("db.user", H2TestDb.USUARIO);
+        }
     }
 
     @Test

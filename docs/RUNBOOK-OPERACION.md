@@ -102,8 +102,9 @@ La aplicación (`Conexion`) resuelve cada valor en este orden:
 2. Variable de entorno: `DB_URL`, `DB_USER`, `DB_PASSWORD`.
 3. Valor por defecto del código.
 
-`Conexion` fija `URL` y `USUARIO` al cargar la clase; la clave se lee en cada
-conexión. Si cambiás `DB_URL` o `DB_USER`, reiniciá la aplicación; no alcanza con
+`Conexion` resuelve `URL` y `USUARIO` al crear el pool (en la primera conexión),
+y la clave en esa misma creación. Si cambiás `DB_URL` o `DB_USER`, reiniciá la
+aplicación para que el próximo pool use los valores nuevos; no alcanza con
 volver al login.
 
 `Migrador` lee **solo variables de entorno** (`DB_URL`, `DB_USER`,
@@ -111,7 +112,8 @@ volver al login.
 en la misma sesión de PowerShell.
 
 > **Cuidado con los valores por defecto.** El código trae defaults distintos:
-> `Conexion.URL` apunta a `jdbc:mariadb://localhost:3306/sistema_asistencia`,
+> `Conexion.url()` apunta por defecto a
+> `jdbc:mariadb://localhost:3306/sistema_asistencia`,
 > mientras que `Migrador.URL_POR_DEFECTO` apunta a
 > `jdbc:mariadb://localhost:3307/sistema_asistencia`. Definí siempre `DB_URL`
 > para no migrar una base y abrir otra.

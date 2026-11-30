@@ -128,21 +128,20 @@ Docker**. Esos son los totales medidos en el commit final.
 
 ### Separación de la conexión y fork de Failsafe
 
-`Conexion` resuelve `db.url`, `db.user` y `db.password` en constantes estáticas
-al cargar la clase. Eso funciona para H2 porque `H2TestDb` fija las propiedades
-antes de que `Conexion` se inicialice, pero no alcanza para convivir con
-Testcontainers en la misma JVM: la URL y el puerto se conocen recién cuando el
-contenedor arranca, y una clase H2 y una MariaDB pelearían por el mismo estado
-estático.
+`Conexion` resuelve `db.url`, `db.user` y `db.password` al crear el pool, no al
+cargar la clase. Eso funciona para H2 porque `H2TestDb` fija las propiedades
+antes de la primera conexión, pero no alcanza para convivir con Testcontainers
+en la misma JVM: la URL y el puerto se conocen recién cuando el contenedor
+arranca, y una clase H2 y una MariaDB pelearían por el mismo pool estático.
 
 La decisión de esta ola es **ejecutar la suite MariaDB en una JVM aparte** con
 `maven-failsafe-plugin`, ligado al perfil `integration` en las fases
 `integration-test` y `verify`. Failsafe la descubre por la convención `*IT` y la
-corre después de Surefire, con lo que `Conexion` se inicializa con las
-propiedades del contenedor y sin compartir fork con las pruebas H2. La
-alternativa de inyectar un `DataSource`/`FuenteConexion` en los DAO es más
-limpia, pero es un cambio transversal que se posterga como deuda; mientras
-`Conexion` siga siendo estático, el fork separado es el aislamiento correcto.
+corre después de Surefire, con lo que el pool se crea con las propiedades del
+contenedor y sin compartir fork con las pruebas H2. La alternativa de inyectar
+un `DataSource`/`FuenteConexion` en los DAO es más limpia, pero es un cambio
+transversal que se posterga como deuda; mientras `Conexion` mantenga un pool
+estático, el fork separado es el aislamiento correcto.
 
 La imagen y la versión están fijadas (`mariadb:11.4`), no en `latest`. Una
 actualización de MariaDB se prueba como cambio deliberado de la imagen, igual que
