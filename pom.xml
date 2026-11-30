@@ -21,7 +21,7 @@
         <mariadb.version>3.5.11</mariadb.version>
         <hikari.version>6.3.3</hikari.version>
         <slf4j.version>2.0.20</slf4j.version>
-        <logback.version>1.5.38</logback.version>
+        <logback.version>1.6.8</logback.version>
         <flatlaf.version>3.8</flatlaf.version>
         <flyway.version>11.20.3</flyway.version>
         <junit.version>5.14.5</junit.version>
