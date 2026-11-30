@@ -13,11 +13,14 @@ import org.slf4j.LoggerFactory;
  * <p>La regla es simple: {@link ExcepcionNegocio} ya trae un texto legible, se
  * le quita el prefijo de regla (V1, V4...) y se muestra; cualquier otra
  * excepción se registra completa con SLF4J y al usuario solo se le informa un
- * problema de conexión o un error genérico.</p>
+ * problema de conexión o un error genérico. Solo los estados SQL de conexión
+ * (prefijo {@code 08}: 08001, 08S01, etc.) se consideran caídas de conexión;
+ * una violación de integridad ({@code 23xxx}) es un asunto de negocio.</p>
  */
 public final class ErroresUI {
 
     private static final Logger LOG = LoggerFactory.getLogger(ErroresUI.class);
+    private static final String PREFIJO_SQLSTATE_CONEXION = "08";
 
     private ErroresUI() {
     }
@@ -60,19 +63,10 @@ public final class ErroresUI {
         Throwable actual = error;
         int profundidad = 0;
         while (actual != null && profundidad < 12) {
-            if (actual instanceof SQLException) {
+            if (actual instanceof SQLException sql
+                    && sql.getSQLState() != null
+                    && sql.getSQLState().startsWith(PREFIJO_SQLSTATE_CONEXION)) {
                 return true;
-            }
-            String texto = actual.getMessage();
-            if (texto != null) {
-                String minusculas = texto.toLowerCase(java.util.Locale.ROOT);
-                if (minusculas.contains("jdbc")
-                        || minusculas.contains("no se pudo conectar")
-                        || minusculas.contains("connection refused")
-                        || minusculas.contains("access denied")
-                        || minusculas.contains("communications link failure")) {
-                    return true;
-                }
             }
             actual = actual.getCause();
             profundidad++;

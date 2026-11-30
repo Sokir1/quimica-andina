@@ -79,6 +79,13 @@ public class EmpleadoDaoJdbc implements EmpleadoDao {
             asignarParametrosCreacion(sentencia, empleado);
             sentencia.executeUpdate();
         } catch (SQLException e) {
+            if (esViolacionDeIntegridad(e)) {
+                // La carrera entre dos altas concurrentes esquiva la validacion
+                // previa del servicio; el UNIQUE de correo/RUN sigue siendo una
+                // regla de negocio y no una caida de conexion.
+                throw new cl.quimicaandina.asistencia.servicio.ExcepcionNegocio(
+                        "El correo o RUN ya está registrado por otro trabajador.", e);
+            }
             throw new RuntimeException("Error al crear el trabajador: " + e.getMessage(), e);
         }
     }
@@ -95,6 +102,10 @@ public class EmpleadoDaoJdbc implements EmpleadoDao {
             asignarParametrosModificacion(sentencia, empleado);
             sentencia.executeUpdate();
         } catch (SQLException e) {
+            if (esViolacionDeIntegridad(e)) {
+                throw new cl.quimicaandina.asistencia.servicio.ExcepcionNegocio(
+                        "El correo o RUN ya está registrado por otro trabajador.", e);
+            }
             throw new RuntimeException("Error al modificar el trabajador: " + e.getMessage(), e);
         }
     }
@@ -185,6 +196,12 @@ public class EmpleadoDaoJdbc implements EmpleadoDao {
 
     private String valorVacioACero(String texto) {
         return (texto == null || texto.isBlank()) ? "" : texto.trim();
+    }
+
+    /** Indica si el estado SQL corresponde a una violacion de integridad (23xxx). */
+    private static boolean esViolacionDeIntegridad(SQLException e) {
+        String estado = e.getSQLState();
+        return estado != null && estado.startsWith("23");
     }
 
     private Empleado mapearBase(ResultSet rs) throws SQLException {

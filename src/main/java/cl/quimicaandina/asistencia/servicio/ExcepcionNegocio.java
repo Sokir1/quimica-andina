@@ -6,4 +6,12 @@ public class ExcepcionNegocio extends RuntimeException {
     public ExcepcionNegocio(String mensaje) {
         super(mensaje);
     }
+
+    /**
+     * Conserva la causa técnica (por ejemplo, una {@code SQLException} de
+     * integridad) sin exponerla en el mensaje que ve la persona usuaria.
+     */
+    public ExcepcionNegocio(String mensaje, Throwable causa) {
+        super(mensaje, causa);
+    }
 }
