@@ -61,6 +61,22 @@ class ServicioReportesH2Test {
         fuente.setPassword("");
         try (Connection conexion = fuente.getConnection()) {
             ejecutarScript(conexion, "schema-h2.sql");
+            emularDayOfWeekDeMysql(conexion);
+        }
+    }
+
+    /**
+     * H2 en {@code MODE=MySQL} conserva {@code DAYOFWEEK} con numeración ISO
+     * (lunes=1, domingo=7), mientras MariaDB numera domingo=1, lunes=2, etc.
+     * El reporte de inasistencias se queda con lunes a viernes mediante
+     * {@code DAYOFWEEK BETWEEN 2 AND 6}, así que la prueba necesita la misma
+     * numeración que el motor real para validar el calendario.
+     */
+    private static void emularDayOfWeekDeMysql(Connection conexion) throws SQLException {
+        try (Statement sentencia = conexion.createStatement()) {
+            sentencia.execute("SET BUILTIN_ALIAS_OVERRIDE TRUE");
+            sentencia.execute("CREATE ALIAS DAYOFWEEK AS 'int diaSemana(java.sql.Date fecha) { "
+                    + "return fecha.toLocalDate().getDayOfWeek().getValue() % 7 + 1; }'");
         }
     }
 
