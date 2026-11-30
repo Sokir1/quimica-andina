@@ -40,9 +40,13 @@ public final class Migrador {
     /** Clase de recurso empaquetada en el jar; ver {@code database/migrations}. */
     public static final String UBICACION_MIGRACIONES = "classpath:db/migration";
 
-    /** Puerto 3307 para convivir con un MariaDB local en el 3306. */
+    /**
+     * Puerto 3306, el mismo default que {@code Conexion}. Con el MariaDB de
+     * {@code docker compose}, que publica el 3307, hay que definir
+     * {@code DB_URL} (igual que para la aplicación).
+     */
     public static final String URL_POR_DEFECTO =
-            "jdbc:mariadb://localhost:3307/sistema_asistencia";
+            "jdbc:mariadb://localhost:3306/sistema_asistencia";
 
     public static final String USUARIO_POR_DEFECTO = "asistencia";
 
