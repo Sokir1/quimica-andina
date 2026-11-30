@@ -3,6 +3,7 @@ package cl.quimicaandina.asistencia.servicio;
 import cl.quimicaandina.asistencia.dao.RegistroDao;
 import cl.quimicaandina.asistencia.dao.RegistroDaoJdbc;
 import cl.quimicaandina.asistencia.dao.ResultadoTabla;
+import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.ArrayList;
@@ -45,9 +46,9 @@ public final class ServicioReportes {
             + "LEFT JOIN registro_asistencia r "
             + "ON r.id_empleado = e.id_empleado AND r.fecha = d.fecha "
             + "WHERE e.activo = 1 AND r.id_registro IS NULL "
-            // Solo días hábiles: V4 rechaza sábados y domingos, así que una
-            // marca excepcional de fin de semana no debe inventar faltas.
-            + "AND DAYOFWEEK(d.fecha) BETWEEN 2 AND 6 "
+            // El fin de semana se descarta en Java con DayOfWeek: DAYOFWEEK
+            // cambia de convención entre versiones/modos de H2 (ISO lunes=1
+            // frente a domingo=1 en MariaDB).
             // Los feriados de V5 tampoco son días de asistencia esperada.
             + "AND NOT EXISTS (SELECT 1 FROM feriado f WHERE f.fecha = d.fecha) "
             // Nadie puede faltar antes de su fecha de contratación.
@@ -132,8 +133,10 @@ public final class ServicioReportes {
      * registrados en V5 y descarta las fechas anteriores a la
      * {@code fecha_contratacion} de cada empleado. La tabla {@code empleado}
      * no guarda la fecha de desactivación, así que los empleados inactivos se
-     * excluyen por completo con {@code activo = 1}. El rango pedido limita las
-     * fechas consideradas.</p>
+     * excluyen por completo con {@code activo = 1}. El fin de semana se
+     * descarta en Java con {@link DayOfWeek}, no con {@code DAYOFWEEK} de la
+     * base, para que el resultado no dependa del modo de H2. El rango pedido
+     * limita las fechas consideradas.</p>
      */
     public ReporteTabla<Inasistencia> inasistencias(LocalDate desde, LocalDate hasta) {
         validarRango(desde, hasta);
@@ -141,7 +144,22 @@ public final class ServicioReportes {
         ResultadoTabla resultado = registroDao.consultaTabla(
                 SQL_INASISTENCIAS + filtroFecha("d.fecha", desde, hasta) + ORDEN_INASISTENCIAS,
                 parametros);
-        return new ReporteTabla<>(Inasistencia.columnas(), mapearInasistencias(resultado));
+        List<Inasistencia> filas = new ArrayList<>();
+        for (Inasistencia fila : mapearInasistencias(resultado)) {
+            if (esDiaHabil(fila.fechaFaltante())) {
+                filas.add(fila);
+            }
+        }
+        return new ReporteTabla<>(Inasistencia.columnas(), filas);
+    }
+
+    /** Lunes a viernes según {@link DayOfWeek}; independiente de la base. */
+    private static boolean esDiaHabil(LocalDate fecha) {
+        if (fecha == null) {
+            return false;
+        }
+        DayOfWeek dia = fecha.getDayOfWeek();
+        return dia != DayOfWeek.SATURDAY && dia != DayOfWeek.SUNDAY;
     }
 
     /**

@@ -30,14 +30,16 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 /**
- * Pruebas de integración de {@link ServicioReportes} contra H2 en modo MySQL.
+ * Pruebas de integración de {@link ServicioReportes} contra H2.
  *
  * <p>Se ejecutan en el ciclo normal (no requieren Docker ni MariaDB) porque el
- * DAO se reemplaza por un ejecutor H2 aislado. El caso central es el
- * {@code LEFT JOIN} del resumen: un empleado activo sin ningún registro no
- * debe contarse como “salida sin marcar”. También se cubren los filtros
- * opcionales de fecha y el calendario de inasistencias (días hábiles,
- * feriados y fecha de contratación).</p>
+ * DAO se reemplaza por un ejecutor H2 aislado. La base de la clase usa H2 en su
+ * modo regular, sin {@code MODE=MariaDB}, y una prueba adicional repite el
+ * calendario de inasistencias con {@code MODE=MariaDB} para blindar la
+ * portabilidad. El caso central es el {@code LEFT JOIN} del resumen: un
+ * empleado activo sin ningún registro no debe contarse como “salida sin
+ * marcar”. También se cubren los filtros opcionales de fecha y el calendario
+ * de inasistencias (días hábiles, feriados y fecha de contratación).</p>
  */
 @DisplayName("ServicioReportes contra H2: LEFT JOIN y filtros de fecha")
 class ServicioReportesH2Test {
@@ -47,42 +49,39 @@ class ServicioReportesH2Test {
     private static final LocalDate SABADO = LocalDate.of(2026, 10, 3);
     private static final LocalDate FUERA_DE_RANGO = LocalDate.of(2026, 9, 1);
 
-    private static final String URL_H2 = "jdbc:h2:mem:reportes_" + UUID.randomUUID()
-            + ";MODE=MySQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1";
-
     private static JdbcDataSource fuente;
     private ServicioReportes servicio;
 
     @BeforeAll
     static void crearEsquemaEnMemoria() throws IOException, SQLException {
-        fuente = new JdbcDataSource();
-        fuente.setURL(URL_H2);
-        fuente.setUser("sa");
-        fuente.setPassword("");
-        try (Connection conexion = fuente.getConnection()) {
-            ejecutarScript(conexion, "schema-h2.sql");
-            emularDayOfWeekDeMysql(conexion);
-        }
-    }
-
-    /**
-     * H2 en {@code MODE=MySQL} conserva {@code DAYOFWEEK} con numeración ISO
-     * (lunes=1, domingo=7), mientras MariaDB numera domingo=1, lunes=2, etc.
-     * El reporte de inasistencias se queda con lunes a viernes mediante
-     * {@code DAYOFWEEK BETWEEN 2 AND 6}, así que la prueba necesita la misma
-     * numeración que el motor real para validar el calendario.
-     */
-    private static void emularDayOfWeekDeMysql(Connection conexion) throws SQLException {
-        try (Statement sentencia = conexion.createStatement()) {
-            sentencia.execute("SET BUILTIN_ALIAS_OVERRIDE TRUE");
-            sentencia.execute("CREATE ALIAS DAYOFWEEK AS 'int diaSemana(java.sql.Date fecha) { "
-                    + "return fecha.toLocalDate().getDayOfWeek().getValue() % 7 + 1; }'");
-        }
+        fuente = crearFuente("");
     }
 
     @BeforeEach
     void sembrarDatos() throws SQLException {
-        try (Connection conexion = fuente.getConnection();
+        sembrar(fuente);
+        servicio = new ServicioReportes(new RegistroDaoH2(fuente));
+    }
+
+    /**
+     * Crea una base H2 aislada y aplica el esquema. El sufijo permite repetir
+     * la prueba con {@code ;MODE=MariaDB} además del modo regular.
+     */
+    private static JdbcDataSource crearFuente(String sufijoModo)
+            throws IOException, SQLException {
+        JdbcDataSource fuenteNueva = new JdbcDataSource();
+        fuenteNueva.setURL("jdbc:h2:mem:reportes_" + UUID.randomUUID() + sufijoModo
+                + ";DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1");
+        fuenteNueva.setUser("sa");
+        fuenteNueva.setPassword("");
+        try (Connection conexion = fuenteNueva.getConnection()) {
+            ejecutarScript(conexion, "schema-h2.sql");
+        }
+        return fuenteNueva;
+    }
+
+    private static void sembrar(JdbcDataSource fuenteDatos) throws SQLException {
+        try (Connection conexion = fuenteDatos.getConnection();
              Statement sentencia = conexion.createStatement()) {
             sentencia.execute("DELETE FROM registro_asistencia");
             sentencia.execute("DELETE FROM empleado");
@@ -111,7 +110,6 @@ class ServicioReportesH2Test {
                     + "(5, DATE '2026-10-05', TIME '09:00:00', TIME '17:00:00', 'PUNTUAL', 'NORMAL'), "
                     + "(6, DATE '2026-09-01', TIME '09:45:00', NULL, 'ATRASADA', NULL)");
         }
-        servicio = new ServicioReportes(new RegistroDaoH2(fuente));
     }
 
     @Test
@@ -261,6 +259,37 @@ class ServicioReportesH2Test {
         assertThat(filas)
                 .extracting(Inasistencia::run)
                 .containsExactlyInAnyOrder("DEMO-001", "DEMO-004", "DEMO-006");
+    }
+
+    @Test
+    @DisplayName("Inasistencias: mismo calendario con H2 regular y con MODE=MariaDB")
+    void inasistencias_son_iguales_con_y_sin_modo_mariadb() throws IOException, SQLException {
+        for (String sufijo : List.of("", ";MODE=MariaDB")) {
+            JdbcDataSource fuenteModo = crearFuente(sufijo);
+            sembrar(fuenteModo);
+            try (Connection conexion = fuenteModo.getConnection();
+                 Statement sentencia = conexion.createStatement()) {
+                sentencia.execute("INSERT INTO registro_asistencia (id_empleado, fecha, "
+                        + "hora_entrada, hora_salida, estado_entrada, estado_salida) VALUES "
+                        + "(2, DATE '2026-10-03', TIME '09:00:00', TIME '13:00:00', "
+                        + "'PUNTUAL', 'NORMAL')");
+                sentencia.execute("INSERT INTO feriado (fecha, descripcion) VALUES "
+                        + "(DATE '2026-10-06', 'Feriado de prueba')");
+            }
+
+            String modo = sufijo.isEmpty() ? "regular" : "MODE=MariaDB";
+            List<Inasistencia> filas = new ServicioReportes(new RegistroDaoH2(fuenteModo))
+                    .inasistencias(SABADO, MARTES).filas();
+
+            assertThat(filas)
+                    .as("calendario con H2 %s", modo)
+                    .extracting(Inasistencia::run)
+                    .containsExactlyInAnyOrder("DEMO-001", "DEMO-004", "DEMO-006");
+            assertThat(filas)
+                    .as("sin faltas de fin de semana ni feriados con H2 %s", modo)
+                    .extracting(Inasistencia::fechaFaltante)
+                    .containsOnly(LUNES);
+        }
     }
 
     @Test
