@@ -4,6 +4,7 @@ import cl.quimicaandina.asistencia.modelo.Area;
 import cl.quimicaandina.asistencia.modelo.Empleado;
 import cl.quimicaandina.asistencia.modelo.ResultadoTabla;
 import cl.quimicaandina.asistencia.modelo.Turno;
+import cl.quimicaandina.asistencia.servicio.ExcepcionNegocio;
 import cl.quimicaandina.asistencia.servicio.ServicioReportes;
 import cl.quimicaandina.asistencia.servicio.ServicioUsuarios;
 import java.awt.BorderLayout;
@@ -100,6 +101,13 @@ final class VistaAdmin extends JPanel {
     private final JTextField fechaHasta = Estilo.campoTexto(
             Textos.t("admin.registros.formato"),
             Icono.calendario(16, Estilo.textoSecundario()));
+    /** Período de la pestaña Reportes; un extremo vacío queda abierto. */
+    private final JTextField reporteDesde = Estilo.campoTexto(
+            Textos.t("admin.registros.formato"),
+            Icono.calendario(16, Estilo.textoSecundario()));
+    private final JTextField reporteHasta = Estilo.campoTexto(
+            Textos.t("admin.registros.formato"),
+            Icono.calendario(16, Estilo.textoSecundario()));
     private final JComboBox<Reporte> comboReporte = Estilo.combo();
 
     private final JLabel valorActivos = new JLabel("0");
@@ -114,6 +122,14 @@ final class VistaAdmin extends JPanel {
     private final JButton botonNuevo = Estilo.botonPrimario(Textos.t("admin.empleados.nuevo"));
     private final JButton botonActualizar = Estilo.botonSecundario(Textos.t("comun.actualizar"));
     private final JButton botonExportar = Estilo.botonSecundario(Textos.t("comun.exportar"));
+    private final JButton botonFiltrarRegistros =
+            Estilo.botonPrimario(Textos.t("admin.registros.filtrar"));
+    private final JButton botonExportarRegistros =
+            Estilo.botonSecundario(Textos.t("comun.exportar"));
+    private final JButton botonActualizarReporte =
+            Estilo.botonSecundario(Textos.t("comun.actualizar"));
+    private final JButton botonExportarReporte =
+            Estilo.botonSecundario(Textos.t("comun.exportar"));
 
     private List<Empleado> empleados = List.of();
     private List<Area> areas = List.of();
@@ -164,6 +180,10 @@ final class VistaAdmin extends JPanel {
                 Textos.t("admin.accesible.fechaHasta.descripcion"));
         Estilo.accesible(comboReporte, Textos.t("admin.accesible.reporte"),
                 Textos.t("admin.accesible.reporte.descripcion"));
+        Estilo.accesible(reporteDesde, Textos.t("admin.accesible.reporteDesde"),
+                Textos.t("admin.accesible.reporteDesde.descripcion"));
+        Estilo.accesible(reporteHasta, Textos.t("admin.accesible.reporteHasta"),
+                Textos.t("admin.accesible.reporteHasta.descripcion"));
 
         JPanel pie = new JPanel(new BorderLayout());
         pie.setBackground(Estilo.superficie());
@@ -215,6 +235,34 @@ final class VistaAdmin extends JPanel {
 
     JTable getTablaReportes() {
         return tablaReportes;
+    }
+
+    JComboBox<Reporte> getComboReporte() {
+        return comboReporte;
+    }
+
+    JTextField getReporteDesde() {
+        return reporteDesde;
+    }
+
+    JTextField getReporteHasta() {
+        return reporteHasta;
+    }
+
+    JButton getBotonActualizarReporte() {
+        return botonActualizarReporte;
+    }
+
+    JButton getBotonExportarReporte() {
+        return botonExportarReporte;
+    }
+
+    JButton getBotonFiltrarRegistros() {
+        return botonFiltrarRegistros;
+    }
+
+    JButton getBotonExportarRegistros() {
+        return botonExportarRegistros;
     }
 
     JLabel getValorActivos() {
@@ -757,22 +805,21 @@ final class VistaAdmin extends JPanel {
         filtros.add(Estilo.etiquetaCampo(Textos.t("admin.registros.hasta"), fechaHasta));
         fechaHasta.setPreferredSize(new Dimension(130, 36));
         filtros.add(fechaHasta);
-        JButton filtrar = Estilo.botonPrimario(Textos.t("admin.registros.filtrar"));
-        filtrar.setIcon(Icono.filtrar(16, Estilo.contraste(Estilo.primario())));
-        filtrar.setMnemonic(KeyEvent.VK_F);
-        filtrar.addActionListener(evento -> cargarRegistros());
-        describirBoton(filtrar);
-        filtros.add(filtrar);
+        botonFiltrarRegistros.setIcon(
+                Icono.filtrar(16, Estilo.contraste(Estilo.primario())));
+        botonFiltrarRegistros.setMnemonic(KeyEvent.VK_F);
+        botonFiltrarRegistros.addActionListener(evento -> cargarRegistros());
+        describirBoton(botonFiltrarRegistros);
+        filtros.add(botonFiltrarRegistros);
         barra.add(filtros, BorderLayout.WEST);
 
         JPanel acciones = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
         acciones.setOpaque(false);
-        JButton exportar = Estilo.botonSecundario(Textos.t("comun.exportar"));
-        exportar.setIcon(Icono.descargar(16, Estilo.primario()));
-        exportar.addActionListener(evento -> exportarTabla(tablaRegistros,
+        botonExportarRegistros.setIcon(Icono.descargar(16, Estilo.primario()));
+        botonExportarRegistros.addActionListener(evento -> exportarTabla(tablaRegistros,
                 Textos.t("admin.exportar.nombre.registros")));
-        describirBoton(exportar);
-        acciones.add(exportar);
+        describirBoton(botonExportarRegistros);
+        acciones.add(botonExportarRegistros);
         barra.add(acciones, BorderLayout.EAST);
         panel.add(barra, BorderLayout.NORTH);
 
@@ -828,7 +875,8 @@ final class VistaAdmin extends JPanel {
                     contadorRegistros.setText(Textos.t("admin.registros.contador",
                             resultado.filas().size()));
                 },
-                error -> mostrarEstado(PanelMensaje.Tipo.ERROR, Textos.t("admin.registros.error")));
+                error -> mostrarEstado(PanelMensaje.Tipo.ERROR, Textos.t("admin.registros.error")),
+                fechaDesde, fechaHasta, botonFiltrarRegistros, botonExportarRegistros);
     }
 
     private LocalDate leerFecha(JTextField campo, String nombre) {
@@ -864,21 +912,25 @@ final class VistaAdmin extends JPanel {
         comboReporte.setPreferredSize(new Dimension(280, 36));
         comboReporte.addActionListener(evento -> cargarReporte());
         izquierda.add(comboReporte);
+        izquierda.add(Estilo.etiquetaCampo(Textos.t("admin.registros.desde"), reporteDesde));
+        reporteDesde.setPreferredSize(new Dimension(130, 36));
+        izquierda.add(reporteDesde);
+        izquierda.add(Estilo.etiquetaCampo(Textos.t("admin.registros.hasta"), reporteHasta));
+        reporteHasta.setPreferredSize(new Dimension(130, 36));
+        izquierda.add(reporteHasta);
         barra.add(izquierda, BorderLayout.WEST);
 
         JPanel acciones = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
         acciones.setOpaque(false);
-        JButton actualizar = Estilo.botonSecundario(Textos.t("comun.actualizar"));
-        actualizar.setIcon(Icono.refrescar(16, Estilo.primario()));
-        actualizar.addActionListener(evento -> cargarReporte());
-        JButton exportar = Estilo.botonSecundario(Textos.t("comun.exportar"));
-        exportar.setIcon(Icono.descargar(16, Estilo.primario()));
-        exportar.addActionListener(evento -> exportarTabla(tablaReportes,
+        botonActualizarReporte.setIcon(Icono.refrescar(16, Estilo.primario()));
+        botonActualizarReporte.addActionListener(evento -> cargarReporte());
+        botonExportarReporte.setIcon(Icono.descargar(16, Estilo.primario()));
+        botonExportarReporte.addActionListener(evento -> exportarTabla(tablaReportes,
                 Textos.t("admin.exportar.nombre.reporte")));
-        describirBoton(actualizar);
-        describirBoton(exportar);
-        acciones.add(actualizar);
-        acciones.add(exportar);
+        describirBoton(botonActualizarReporte);
+        describirBoton(botonExportarReporte);
+        acciones.add(botonActualizarReporte);
+        acciones.add(botonExportarReporte);
         barra.add(acciones, BorderLayout.EAST);
         panel.add(barra, BorderLayout.NORTH);
 
@@ -901,27 +953,100 @@ final class VistaAdmin extends JPanel {
         if (reporte == null) {
             return;
         }
+        RangoReporte rango = leerRangoReporte();
+        if (rango == null) {
+            return;
+        }
         if (modoDemo) {
             llenarTabla(tablaReportes, datosDemoReporte(reporte));
-            contadorReportes.setText(Textos.t("admin.reportes.contador",
-                    tablaReportes.getRowCount()));
+            contadorReportes.setText(textoContadorReporte(tablaReportes.getRowCount(), rango));
             return;
         }
         TareasUI.ejecutar(this,
                 () -> switch (reporte) {
-                    case ATRASOS -> servicioReportes.atrasos(null, null).aResultadoTabla();
-                    case SALIDAS ->
-                            servicioReportes.salidasAnticipadas(null, null).aResultadoTabla();
-                    case INASISTENCIAS ->
-                            servicioReportes.inasistencias(null, null).aResultadoTabla();
-                    case RESUMEN -> servicioReportes.resumen(null, null).aResultadoTabla();
+                    case ATRASOS -> servicioReportes
+                            .atrasos(rango.desde(), rango.hasta()).aResultadoTabla();
+                    case SALIDAS -> servicioReportes
+                            .salidasAnticipadas(rango.desde(), rango.hasta()).aResultadoTabla();
+                    case INASISTENCIAS -> servicioReportes
+                            .inasistencias(rango.desde(), rango.hasta()).aResultadoTabla();
+                    case RESUMEN -> servicioReportes
+                            .resumen(rango.desde(), rango.hasta()).aResultadoTabla();
                 },
                 resultado -> {
                     llenarTabla(tablaReportes, resultado);
-                    contadorReportes.setText(Textos.t("admin.reportes.contador",
-                            resultado.getFilas().size()));
+                    contadorReportes.setText(textoContadorReporte(
+                            resultado.getFilas().size(), rango));
                 },
-                error -> mostrarEstado(PanelMensaje.Tipo.ERROR, Textos.t("admin.reportes.error")));
+                error -> mostrarEstado(PanelMensaje.Tipo.ERROR,
+                        error instanceof ExcepcionNegocio
+                                ? error.getMessage()
+                                : Textos.t("admin.reportes.error")),
+                comboReporte, reporteDesde, reporteHasta,
+                botonActualizarReporte, botonExportarReporte);
+    }
+
+    /** Contador del reporte con el período pedido; un extremo vacío se nombra. */
+    private String textoContadorReporte(int filas, RangoReporte rango) {
+        return Textos.t("admin.reportes.contadorPeriodo", filas,
+                textoFechaReporte(rango.desde()), textoFechaReporte(rango.hasta()));
+    }
+
+    private String textoFechaReporte(LocalDate fecha) {
+        return fecha == null
+                ? Textos.t("admin.reportes.periodoAbierto")
+                : fecha.format(FORMATO_FECHA);
+    }
+
+    /**
+     * Lee el período de la pestaña Reportes. Un extremo vacío queda abierto y
+     * el servicio lo acota a 366 días; sin ningún extremo, o con un texto que
+     * no es una fecha, se informa y se devuelve {@code null}.
+     */
+    private RangoReporte leerRangoReporte() {
+        LocalDate desde = null;
+        LocalDate hasta = null;
+        String textoDesde = textoCampo(reporteDesde);
+        if (!textoDesde.isEmpty()) {
+            try {
+                desde = LocalDate.parse(textoDesde);
+                limpiarError(reporteDesde);
+            } catch (DateTimeParseException e) {
+                marcarError(reporteDesde);
+                mostrarEstado(PanelMensaje.Tipo.ERROR, Textos.t("admin.registros.formato"));
+                return null;
+            }
+        } else {
+            limpiarError(reporteDesde);
+        }
+        String textoHasta = textoCampo(reporteHasta);
+        if (!textoHasta.isEmpty()) {
+            try {
+                hasta = LocalDate.parse(textoHasta);
+                limpiarError(reporteHasta);
+            } catch (DateTimeParseException e) {
+                marcarError(reporteHasta);
+                mostrarEstado(PanelMensaje.Tipo.ERROR, Textos.t("admin.registros.formato"));
+                return null;
+            }
+        } else {
+            limpiarError(reporteHasta);
+        }
+        if (desde == null && hasta == null) {
+            marcarError(reporteDesde);
+            marcarError(reporteHasta);
+            mostrarEstado(PanelMensaje.Tipo.ERROR, Textos.t("admin.reportes.sinRango"));
+            return null;
+        }
+        return new RangoReporte(desde, hasta);
+    }
+
+    private static String textoCampo(JTextField campo) {
+        return campo.getText() == null ? "" : campo.getText().trim();
+    }
+
+    /** Período de Reportes; un extremo {@code null} queda abierto. */
+    private record RangoReporte(LocalDate desde, LocalDate hasta) {
     }
 
     private ResultadoTabla datosDemoReporte(Reporte reporte) {
@@ -984,8 +1109,11 @@ final class VistaAdmin extends JPanel {
         cargarAreas();
         cargarTurnos();
         cargarEmpleados();
-        fechaDesde.setText(LocalDate.now().minusDays(30).format(FORMATO_FECHA));
-        fechaHasta.setText(LocalDate.now().format(FORMATO_FECHA));
+        LocalDate hoy = LocalDate.now();
+        fechaDesde.setText(hoy.minusDays(30).format(FORMATO_FECHA));
+        fechaHasta.setText(hoy.format(FORMATO_FECHA));
+        reporteDesde.setText(hoy.minusDays(30).format(FORMATO_FECHA));
+        reporteHasta.setText(hoy.format(FORMATO_FECHA));
         cargarRegistros();
         cargarReporte();
     }
@@ -999,10 +1127,11 @@ final class VistaAdmin extends JPanel {
         cargarTurnos();
         fechaDesde.setText("2026-11-01");
         fechaHasta.setText("2026-11-30");
+        reporteDesde.setText("2026-11-01");
+        reporteHasta.setText("2026-11-30");
         llenarTabla(tablaRegistros, DatosDemo.registros());
         contadorRegistros.setText(Textos.t("admin.registros.contador", tablaRegistros.getRowCount()));
-        llenarTabla(tablaReportes, DatosDemo.reporteAtrasos());
-        contadorReportes.setText(Textos.t("admin.reportes.contador", tablaReportes.getRowCount()));
+        cargarReporte();
     }
 
     private void seleccionarPestana(int indice) {

@@ -1,6 +1,7 @@
 package cl.quimicaandina.asistencia.servicio;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import cl.quimicaandina.asistencia.dao.RegistroDao;
 import cl.quimicaandina.asistencia.modelo.RegistroAsistencia;
@@ -301,6 +302,56 @@ class ServicioReportesH2Test {
         assertThat(filas).extracting(RegistroDia::run)
                 .containsExactly("DEMO-003", "DEMO-005", "DEMO-002");
         assertThat(filas).extracting(RegistroDia::fecha).containsOnly(LUNES);
+    }
+
+    @Test
+    @DisplayName("Reportes: una ventana de más de 366 días se rechaza con mensaje de negocio")
+    void reportes_rechazan_ventanas_mayores_a_366_dias() {
+        LocalDate desde = LUNES.minusDays(400);
+
+        assertThatThrownBy(() -> servicio.atrasos(desde, MARTES))
+                .isInstanceOf(ExcepcionNegocio.class)
+                .hasMessage(ServicioReportes.MENSAJE_PERIODO_EXCEDIDO);
+        assertThatThrownBy(() -> servicio.salidasAnticipadas(desde, MARTES))
+                .isInstanceOf(ExcepcionNegocio.class)
+                .hasMessage(ServicioReportes.MENSAJE_PERIODO_EXCEDIDO);
+        assertThatThrownBy(() -> servicio.inasistencias(desde, MARTES))
+                .isInstanceOf(ExcepcionNegocio.class)
+                .hasMessage(ServicioReportes.MENSAJE_PERIODO_EXCEDIDO);
+        assertThatThrownBy(() -> servicio.resumen(desde, MARTES))
+                .isInstanceOf(ExcepcionNegocio.class)
+                .hasMessage(ServicioReportes.MENSAJE_PERIODO_EXCEDIDO);
+    }
+
+    @Test
+    @DisplayName("Reportes: un solo extremo se acota a 366 días")
+    void reportes_acotan_un_extremo_abierto() throws SQLException {
+        assertThatThrownBy(() -> servicio.atrasos(LocalDate.now().minusDays(400), null))
+                .isInstanceOf(ExcepcionNegocio.class)
+                .hasMessage(ServicioReportes.MENSAJE_PERIODO_EXCEDIDO);
+
+        try (Connection conexion = fuente.getConnection();
+             Statement sentencia = conexion.createStatement()) {
+            sentencia.execute("INSERT INTO registro_asistencia (id_empleado, fecha, "
+                    + "hora_entrada, hora_salida, estado_entrada, estado_salida) VALUES "
+                    + "(1, DATE '2025-01-01', TIME '09:40:00', NULL, 'ATRASADA', NULL)");
+        }
+
+        assertThat(servicio.atrasos(null, LUNES).filas())
+                .as("el hasta suelto consulta solo los 366 días anteriores")
+                .extracting(Atraso::run)
+                .doesNotContain("DEMO-001")
+                .containsExactlyInAnyOrder("DEMO-003", "DEMO-006");
+        assertThat(servicio.inasistencias(LUNES, MARTES).filas())
+                .extracting(Inasistencia::fechaFaltante)
+                .allSatisfy(fecha -> assertThat(fecha).isBetween(LUNES, MARTES));
+    }
+
+    @Test
+    @DisplayName("Registros: un rango de dos años sigue funcionando sin tope")
+    void registros_permiten_rangos_largos() {
+        assertThat(servicio.registros(LUNES.minusYears(2), MARTES).filas())
+                .hasSize(5);
     }
 
     private static ResumenEmpleado buscar(List<ResumenEmpleado> filas, String run) {

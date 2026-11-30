@@ -103,7 +103,7 @@ class ServicioReportesTest {
     }
 
     @Test
-    @DisplayName("Atrasos: un solo extremo del rango se traduce a >= o <=")
+    @DisplayName("Atrasos: un solo extremo se acota al tope de 366 días")
     void atrasos_con_un_solo_extremo() {
         when(registroDao.consultaTabla(anyString(), anyList()))
                 .thenReturn(tabla(new String[] {"run", "empleado", "fecha",
@@ -117,10 +117,13 @@ class ServicioReportesTest {
         ArgumentCaptor<List<Object>> parametros = ArgumentCaptor.forClass(List.class);
         verify(registroDao, org.mockito.Mockito.times(2))
                 .consultaTabla(sql.capture(), parametros.capture());
-        assertThat(sql.getAllValues().get(0)).contains("fecha >= ?");
-        assertThat(sql.getAllValues().get(1)).contains("fecha <= ?");
+        assertThat(sql.getAllValues().get(0))
+                .contains("fecha >= ?")
+                .doesNotContain("BETWEEN ?");
+        assertThat(sql.getAllValues().get(1)).contains("fecha BETWEEN ? AND ?");
         assertThat(parametros.getAllValues().get(0)).containsExactly(LUNES);
-        assertThat(parametros.getAllValues().get(1)).containsExactly(MARTES);
+        assertThat(parametros.getAllValues().get(1)).containsExactly(
+                MARTES.minusDays(ServicioReportes.DIAS_MAXIMOS_REPORTE), MARTES);
     }
 
     @Test

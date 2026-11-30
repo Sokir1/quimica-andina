@@ -3,6 +3,7 @@ package cl.quimicaandina.asistencia.ui;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -11,13 +12,17 @@ import cl.quimicaandina.asistencia.servicio.ServicioReportes;
 import cl.quimicaandina.asistencia.servicio.ServicioUsuarios;
 import java.time.LocalDate;
 import java.time.LocalTime;
+import java.time.format.DateTimeFormatter;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.IntStream;
 import javax.swing.SwingUtilities;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 
 /**
  * Pruebas headless de {@link VistaAdmin}: paneles con datos de demostración y
@@ -25,6 +30,8 @@ import org.junit.jupiter.api.Test;
  */
 @DisplayName("VistaAdmin: paneles y carga asincrona")
 class VistaAdminTest {
+
+    private static final DateTimeFormatter FECHA = DateTimeFormatter.ofPattern("yyyy-MM-dd");
 
     @BeforeAll
     static void prepararEntorno() {
@@ -106,6 +113,66 @@ class VistaAdminTest {
         verify(servicio).listarAreas();
         verify(servicio).listarTurnos();
         verify(reportes).atrasos(any(), any());
+    }
+
+    @Test
+    @DisplayName("Reportes: combo, fechas y botones quedan bloqueados mientras carga")
+    void reportes_bloquean_controles_durante_la_carga() throws Exception {
+        ServicioUsuarios servicio = mock(ServicioUsuarios.class);
+        ServicioReportes reportes = mock(ServicioReportes.class);
+        CountDownLatch consultaIniciada = new CountDownLatch(1);
+        CountDownLatch liberarConsulta = new CountDownLatch(1);
+
+        when(servicio.listarEmpleados()).thenReturn(List.of());
+        when(servicio.listarAreas()).thenReturn(List.of());
+        when(servicio.listarTurnos()).thenReturn(List.of());
+        when(reportes.registros(any(), any())).thenReturn(
+                new ReporteTabla<ServicioReportes.RegistroDia>(new String[] {"Fecha"},
+                        List.of()));
+        when(reportes.atrasos(any(), any())).thenAnswer(invocacion -> {
+            consultaIniciada.countDown();
+            if (!liberarConsulta.await(5, TimeUnit.SECONDS)) {
+                throw new IllegalStateException("La prueba no liberó la consulta de reporte.");
+            }
+            return new ReporteTabla<>(new String[] {"RUN", "Empleado", "Fecha",
+                "Hora_entrada", "Turno", "Hora_turno"}, atrasosDemo());
+        });
+
+        LocalDate hoy = LocalDate.now();
+        VistaAdmin vista = UiTestSupport.obtenerEnEdt(() -> new VistaAdmin(
+                DatosDemo.administrador(), () -> {
+                }, () -> {
+                }, false, servicio, reportes));
+
+        UiTestSupport.esperarHasta("consulta de reporte iniciada",
+                () -> consultaIniciada.getCount() == 0);
+        UiTestSupport.enEdt(() -> {
+            assertThat(vista.getComboReporte().isEnabled())
+                    .as("el combo no puede disparar otra consulta mientras carga")
+                    .isFalse();
+            assertThat(vista.getReporteDesde().isEnabled()).isFalse();
+            assertThat(vista.getReporteHasta().isEnabled()).isFalse();
+            assertThat(vista.getBotonActualizarReporte().isEnabled()).isFalse();
+            assertThat(vista.getBotonExportarReporte().isEnabled()).isFalse();
+            assertThat(vista.getReporteDesde().getText())
+                    .isEqualTo(hoy.minusDays(30).format(FECHA));
+            assertThat(vista.getReporteHasta().getText()).isEqualTo(hoy.format(FECHA));
+        });
+
+        liberarConsulta.countDown();
+
+        UiTestSupport.esperarHasta("tabla de reportes cargada",
+                () -> vista.getTablaReportes().getRowCount() == 3);
+        UiTestSupport.esperarHasta("controles de reporte habilitados",
+                () -> vista.getComboReporte().isEnabled()
+                        && vista.getBotonActualizarReporte().isEnabled()
+                        && vista.getReporteDesde().isEnabled());
+
+        ArgumentCaptor<LocalDate> desde = ArgumentCaptor.forClass(LocalDate.class);
+        ArgumentCaptor<LocalDate> hasta = ArgumentCaptor.forClass(LocalDate.class);
+        verify(reportes, timeout(2_000)).atrasos(desde.capture(), hasta.capture());
+        assertThat(desde.getValue()).isEqualTo(hoy.minusDays(30));
+        assertThat(hasta.getValue()).isEqualTo(hoy);
     }
 
     private static List<ServicioReportes.RegistroDia> registrosDemo() {
