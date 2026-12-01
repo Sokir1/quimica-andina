@@ -198,10 +198,17 @@ public class EmpleadoDaoJdbc implements EmpleadoDao {
         return (texto == null || texto.isBlank()) ? "" : texto.trim();
     }
 
-    /** Indica si el estado SQL corresponde a una violacion de integridad (23xxx). */
+    /**
+     * Indica si el error corresponde a una violacion de clave unica (UNIQUE),
+     * sin confundirlo con claves foraneas (23506 en H2, 1452 en MariaDB) ni
+     * restricciones NOT NULL (1048).
+     */
     private static boolean esViolacionDeIntegridad(SQLException e) {
         String estado = e.getSQLState();
-        return estado != null && estado.startsWith("23");
+        if ("23505".equals(estado)) {
+            return true;
+        }
+        return "23000".equals(estado) && e.getErrorCode() == 1062;
     }
 
     private Empleado mapearBase(ResultSet rs) throws SQLException {

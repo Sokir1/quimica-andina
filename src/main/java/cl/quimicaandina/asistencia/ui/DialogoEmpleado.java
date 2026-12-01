@@ -88,14 +88,13 @@ final class DialogoEmpleado extends JDialog {
 
     DialogoEmpleado(Window propietario, Empleado original, List<Area> areas, List<Turno> turnos,
             boolean creacion, AccionGuardar accion) {
-        super();
+        super(propietario, ModalityType.APPLICATION_MODAL);
         this.creacion = creacion;
         this.original = original;
         this.accion = accion;
         setTitle(creacion ? Textos.t("dialogo.empleado.titulo.crear")
                 : Textos.t("dialogo.empleado.titulo.editar"));
-        setModalityType(ModalityType.APPLICATION_MODAL);
-        setDefaultCloseOperation(DISPOSE_ON_CLOSE);
+        setDefaultCloseOperation(DO_NOTHING_ON_CLOSE);
 
         for (Area area : areas) {
             comboArea.addItem(area);
@@ -129,7 +128,7 @@ final class DialogoEmpleado extends JDialog {
         cargarDatos(original);
         configurarAccesibilidad();
         getRootPane().setDefaultButton(botonGuardar);
-        Estilo.escape(this, this::dispose);
+        Estilo.escape(this, this::cerrarSiNoEstaGuardando);
         Estilo.ctrlEnter(this, this::guardar);
         pack();
         setMinimumSize(new Dimension(640, 620));
@@ -139,7 +138,18 @@ final class DialogoEmpleado extends JDialog {
             public void windowOpened(WindowEvent evento) {
                 campoRun.requestFocusInWindow();
             }
+
+            @Override
+            public void windowClosing(WindowEvent evento) {
+                cerrarSiNoEstaGuardando();
+            }
         });
+    }
+
+    private void cerrarSiNoEstaGuardando() {
+        if (!guardando) {
+            dispose();
+        }
     }
 
     boolean isGuardado() {
@@ -261,9 +271,8 @@ final class DialogoEmpleado extends JDialog {
     }
 
     private void cargarDatos(Empleado original) {
+        aplicarModoActivo(seccionActivo, original);
         if (original == null) {
-            chequeoActivo.setSelected(true);
-            seccionActivo.configurar(true);
             comboRol.setSelectedItem("EMPLEADO");
             if (comboArea.getItemCount() > 0) {
                 comboArea.setSelectedIndex(0);
@@ -284,9 +293,27 @@ final class DialogoEmpleado extends JDialog {
         seleccionarArea(original.getIdArea());
         seleccionarTurno(original.getIdTurno());
         comboRol.setSelectedItem(original.getRol() == null ? "EMPLEADO" : original.getRol());
-        chequeoActivo.setSelected(original.isActivo());
-        seccionActivo.configurar(false);
         campoClave.setText("");
+    }
+
+    /**
+     * Aplica el modo de la sección "Activo" desde {@code cargarDatos}: en alta
+     * ({@code original == null}) la casilla queda marcada, deshabilitada y con
+     * su nota visible y anunciada; en edición respeta el estado guardado.
+     */
+    static void aplicarModoActivo(SeccionActivo seccion, Empleado original) {
+        if (original == null) {
+            seccion.chequeo().setSelected(true);
+            seccion.configurar(true);
+            return;
+        }
+        seccion.chequeo().setSelected(original.isActivo());
+        seccion.configurar(false);
+    }
+
+    /** En alta el empleado siempre se guarda activo, aunque el control esté deshabilitado. */
+    static boolean activoParaGuardar(boolean creacion, boolean seleccionado) {
+        return creacion || seleccionado;
     }
 
     private void seleccionarArea(int id) {
@@ -442,7 +469,7 @@ final class DialogoEmpleado extends JDialog {
             empleado.setIdTurno(turno.getIdTurno());
         }
         empleado.setRol((String) comboRol.getSelectedItem());
-        empleado.setActivo(chequeoActivo.isSelected());
+        empleado.setActivo(activoParaGuardar(creacion, chequeoActivo.isSelected()));
         return empleado;
     }
 
@@ -511,7 +538,7 @@ final class DialogoEmpleado extends JDialog {
         Estilo.accesible(comboArea, Textos.t("campo.area"), Textos.t("dialogo.accesible.area"));
         Estilo.accesible(comboTurno, Textos.t("campo.turno"), Textos.t("dialogo.accesible.turno"));
         Estilo.accesible(comboRol, Textos.t("campo.rol"), Textos.t("dialogo.accesible.rol"));
-        Estilo.accesible(chequeoActivo, Textos.t("campo.activo"), Textos.t("dialogo.accesible.activo"));
+        seccionActivo.actualizarAccesibilidad();
         Estilo.accesible(botonGuardar, Textos.t("comun.guardar"), Textos.t("dialogo.accesible.guardar"));
     }
 
@@ -536,6 +563,7 @@ final class DialogoEmpleado extends JDialog {
 
         private final JCheckBox chequeo = new JCheckBox(Textos.t("campo.activo"));
         private final JLabel nota = Estilo.caption(Textos.t("dialogo.empleado.activo.nota"));
+        private boolean soloLecturaCreacion;
 
         SeccionActivo() {
             super(new BorderLayout(0, 2));
@@ -543,7 +571,9 @@ final class DialogoEmpleado extends JDialog {
             chequeo.setOpaque(false);
             chequeo.setFont(Estilo.cuerpo());
             chequeo.setForeground(Estilo.texto());
+            nota.setLabelFor(chequeo);
             nota.setVisible(false);
+            actualizarAccesibilidad();
             add(chequeo, BorderLayout.NORTH);
             add(nota, BorderLayout.SOUTH);
         }
@@ -557,13 +587,22 @@ final class DialogoEmpleado extends JDialog {
         }
 
         /**
-         * En creación la casilla queda bloqueada con la nota visible; en
-         * edición vuelve a ser editable y la nota se oculta. No toca la
-         * selección: el alta la marca y la edición respeta el valor guardado.
+         * En creación la casilla queda bloqueada con la nota visible y
+         * anunciada por lectores de pantalla; en edición vuelve a ser editable
+         * y la nota se oculta.
          */
         void configurar(boolean creacion) {
+            this.soloLecturaCreacion = creacion;
             chequeo.setEnabled(!creacion);
             nota.setVisible(creacion);
+            actualizarAccesibilidad();
+        }
+
+        void actualizarAccesibilidad() {
+            String descripcion = soloLecturaCreacion
+                    ? Textos.t("dialogo.accesible.activo") + " " + Textos.t("dialogo.empleado.activo.nota")
+                    : Textos.t("dialogo.accesible.activo");
+            Estilo.accesible(chequeo, Textos.t("campo.activo"), descripcion);
         }
     }
 }

@@ -566,6 +566,10 @@ final class VistaAdmin extends JPanel {
         if (modoDemo) {
             return;
         }
+        if (areas.isEmpty() || turnos.isEmpty()) {
+            mostrarEstado(PanelMensaje.Tipo.ERROR, Textos.t("admin.error.catalogos"));
+            return;
+        }
         Empleado seleccionado = empleadoSeleccionado();
         if (seleccionado == null) {
             return;
@@ -891,7 +895,7 @@ final class VistaAdmin extends JPanel {
             return LocalDate.parse(texto);
         } catch (DateTimeParseException e) {
             marcarError(campo);
-            mostrarEstado(PanelMensaje.Tipo.ERROR, Textos.t("admin.registros.formato"));
+            mostrarEstado(PanelMensaje.Tipo.ERROR, Textos.t("error.fecha"));
             return null;
         }
     }
@@ -1013,7 +1017,7 @@ final class VistaAdmin extends JPanel {
                 limpiarError(reporteDesde);
             } catch (DateTimeParseException e) {
                 marcarError(reporteDesde);
-                mostrarEstado(PanelMensaje.Tipo.ERROR, Textos.t("admin.registros.formato"));
+                mostrarEstado(PanelMensaje.Tipo.ERROR, Textos.t("error.fecha"));
                 return null;
             }
         } else {
@@ -1026,7 +1030,7 @@ final class VistaAdmin extends JPanel {
                 limpiarError(reporteHasta);
             } catch (DateTimeParseException e) {
                 marcarError(reporteHasta);
-                mostrarEstado(PanelMensaje.Tipo.ERROR, Textos.t("admin.registros.formato"));
+                mostrarEstado(PanelMensaje.Tipo.ERROR, Textos.t("error.fecha"));
                 return null;
             }
         } else {
