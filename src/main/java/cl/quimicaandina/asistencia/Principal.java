@@ -52,11 +52,14 @@ public class Principal {
         } catch (RuntimeException error) {
             String mensaje = error.getMessage() == null ? error.toString() : error.getMessage();
             System.err.println("No se pudo preparar la base de datos: " + mensaje);
-            JOptionPane.showMessageDialog(null,
-                    "No se pudo preparar la base de datos.\n\n" + mensaje
-                            + "\n\nRevisa DB_URL, DB_USER y DB_PASSWORD, o levanta la base con:\n"
-                            + "  docker compose up -d db",
-                    "Quimica Andina", JOptionPane.ERROR_MESSAGE);
+            if (!GraphicsEnvironment.isHeadless()) {
+                Tema.inicializar();
+                SwingUtilities.invokeLater(() -> JOptionPane.showMessageDialog(null,
+                        "No se pudo preparar la base de datos.\n\n" + mensaje
+                                + "\n\nRevisa DB_URL, DB_USER y DB_PASSWORD, o levanta la base con:\n"
+                                + "  docker compose up -d db",
+                        "Quimica Andina", JOptionPane.ERROR_MESSAGE));
+            }
             return false;
         }
     }
