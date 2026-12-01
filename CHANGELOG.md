@@ -7,6 +7,17 @@ y el versionado sigue [Semantic Versioning](https://semver.org/lang/es/).
 
 ## [Unreleased]
 
+### Agregado
+
+- Pool de conexiones HikariCP con timeouts configurables y helper de transacciones
+  atómicas (`Transaccion`/`TransaccionJdbc`) con `REPEATABLE_READ` para resúmenes
+  consistentes (PRs #13, #19).
+- Guardas de administración (último administrador, autodesactivación y auditoría de
+  cambios de estado) y guardas de existencia en modificar/eliminar/activar (PRs #15, #22).
+- Neutralización de fórmulas (`=`, `+`, `-`, `@`) al exportar CSV (PR #16).
+- Traducción de claves únicas duplicadas (`SQLState` `23505` / MariaDB `1062`) a
+  `ExcepcionNegocio` sin confundirlas con claves foráneas (`23506` / `1452`).
+
 ### Cambiado
 
 - Reportes: el período arranca en los últimos 30 días, acepta un solo extremo
@@ -14,6 +25,23 @@ y el versionado sigue [Semantic Versioning](https://semver.org/lang/es/).
   de negocio en lugar de consultar de más. Registros conserva el historial
   completo. El combo, las fechas y los botones quedan bloqueados durante la
   carga, así que la tabla exportada siempre es la vigente.
+- `ResultadoTabla` movido al paquete `modelo` y `UI` desacoplada de `dao` (PRs #17, #18).
+- `docker-compose.yml` publica MariaDB y Adminer en loopback `127.0.0.1` por defecto y
+  workflows de CI con actions pineadas por SHA completo (PR #22).
+- `mvnw` marcado como ejecutable (`100755`) en Git.
+
+### Corregido
+
+- Alta de empleados (`DialogoEmpleado`): la casilla `Activo` queda marcada, deshabilitada
+  y con nota accesible (`setLabelFor` + descripción accesible preservada tras limpiar
+  errores); propietario modal y bloqueo de cierre mientras guarda; el alta siempre guarda
+  `activo=true` (PR #23).
+- `VistaAdmin`: corrige el mensaje de fecha inválida (`error.fecha` en vez de literal
+  `AAAA-MM-DD`) y valida catálogos cargados al abrir edición.
+- `Principal`: protege el diálogo de error de migración contra modo headless y EDT.
+- Calendario de inasistencias portable entre MariaDB y H2 (PR #14).
+- Cifras verificadas al 2026-12-01 (`clean verify`): **192 pruebas** rápidas (0 fallos),
+  61,53 % líneas / 46,51 % ramas (`-Pintegration` corre en CI: +23 H2 DAO + 7 MariaDB = 222).
 
 ## [3.0.0] - 2026-11-29
 

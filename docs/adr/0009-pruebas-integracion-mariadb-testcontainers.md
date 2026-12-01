@@ -72,7 +72,7 @@ Incluye:
   `database/schema-demo.sql`.
 
 La suite rápida no debe necesitar Docker, red ni una base levantada. Es el ciclo
-de iteración de las reglas y de la interfaz: **145 pruebas** en el commit final.
+de iteración de las reglas y de la interfaz: **145 pruebas** en `v3.0.0` (actualmente **192 pruebas** al 2026-12-01 en `mejoras-2026-11-30`, con 61,53 % de líneas y 46,51 % de ramas; `-Pintegration` no se re-ejecutó en esa corrida local).
 
 ### Nivel 2: integración H2 (sin Docker)
 
